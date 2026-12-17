@@ -7,8 +7,8 @@
 | 1 | Fundação: estrutura, Docker Compose, PostgreSQL, Redis, Evolution, Spring Boot, Vite + React + AntD | ✅ Concluída (2026-12-17) |
 | 2 | Autenticação: cadastro, login, JWT + refresh, tenants, usuários, papéis, recuperação de senha | ✅ Concluída (2026-12-17) |
 | 3 | WhatsApp: instâncias, QR Code, webhooks, status | ✅ Concluída (2026-12-17) |
-| 4 | Grupos, ofertas, upload de imagens, modelos de mensagem | 🚧 Em andamento — grupos ✅ |
-| 5 | Campanhas, agendamentos, filas, worker, retentativas, histórico | — |
+| 4 | Grupos, ofertas, upload de imagens, modelos de mensagem | ✅ Concluída (2026-12-17) |
+| 5 | Campanhas, agendamentos, filas, worker, retentativas, histórico | ⏭️ Próxima |
 | 6 | Dashboard, relatórios, planos, assinaturas, pagamentos | — |
 | 7 | Painel administrativo, monitoramento, hardening, deploy | — |
 
@@ -114,10 +114,10 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
 1. **E-mail transacional em produção:** provedor SMTP (SES, Resend, Brevo…) — basta preencher
    `SMTP_*` e `MAIL_FROM`. Em desenvolvimento, Mailpit (<http://localhost:8025>).
 2. **Gateway de pagamento** (Etapa 6): recomendação Asaas; alternativas Mercado Pago, Pagar.me, Stripe.
-3. **Armazenamento de imagens** (Etapa 4): S3-compatível (R2/S3) ou MinIO auto-hospedado.
+3. ~~Armazenamento de imagens~~ — decidido: disco do servidor (D7). Incluir `grupix-uploads` no backup.
 4. **Domínio e HTTPS** para produção (então `COOKIE_SECURE=true`, já o padrão).
 
-## Etapa 4 — Grupos ✅ (ofertas e modelos pendentes)
+## Etapa 4 — Grupos ✅
 
 ### Entregue
 - **Migration `V4__whatsapp_groups`:** `whatsapp_groups` (único por empresa + JID; `active` é opt-in,
@@ -153,7 +153,45 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
 - Categorias/etiquetas de grupos.
 - Ressincronização periódica automática (hoje: ao conectar, manual e por webhook).
 
-## Próximas tarefas — Etapa 4 (restante)
-- [ ] Ofertas: CRUD com preço, link, cupom, validade; upload de imagens (decisão D7).
-- [ ] Modelos de mensagem com variáveis e pré-visualização.
-- [ ] Testes de isolamento para ofertas e modelos.
+## Etapa 4 — Ofertas, imagens e modelos de mensagem ✅
+
+### Entregue
+- **Migration `V5__offers_media_templates`:** `media_files`, `offers` (preço promocional < original
+  garantido também no banco) e `message_templates` (um padrão por empresa, índice parcial único).
+- **Imagens (D7 — disco do servidor):** ver [ARCHITECTURE.md §D7](docs/ARCHITECTURE.md). Volume
+  `grupix-uploads`; limpeza de imagens sem uso a cada hora (`@Scheduled`, desligado nos testes).
+- **Ofertas:** preço obrigatório (o que o cliente paga) e "preço antes do desconto" opcional, exibido riscado só em promoções; cadastrar, editar, excluir, duplicar, pesquisar (título, cupom, categoria), filtrar por
+  loja e situação; desconto calculado; loja detectada pelo domínio do link (editável); o link
+  é só validado (http/https com domínio), o GRUPIX nunca o acessa.
+- **Modelos de mensagem:** variáveis `{titulo} {descricao} {preco_original} {preco_promocional}
+  {desconto} {cupom} {link} {marketplace} {categoria}`; linha com variável sem valor é omitida
+  (oferta sem cupom não publica "Cupom: "); variável desconhecida é recusada ao salvar; renderização
+  única no backend (`MessageRenderer`), a mesma que as campanhas vão usar.
+- **Tela Ofertas:** tabela com miniatura, preço de/por e desconto, cupom copiável; formulário em
+  painel lateral com prévia ao vivo no estilo WhatsApp (negrito, itálico, tachado, links) e
+  escolha do modelo; aviso quando o texto passa de 1024 caracteres (limite de legenda de imagem);
+  aba **Modelos de mensagem** com editor, botões de variáveis inseridas no cursor e prévia.
+
+### Validação executada
+- `mvn verify`: **60 testes OK** (+11): renderizador (formato de preço pt-BR, omissão de linhas,
+  caracteres especiais), ofertas (CRUD, filtros, busca por cupom, duplicar, preço/link inválidos),
+  imagens (conteúdo falso recusado, dimensão excessiva recusada, dados anexados removidos na
+  recodificação, cache privado), limpeza de imagens sem uso, modelos (padrão automático, variável
+  desconhecida, nome duplicado, troca de padrão) e **isolamento entre empresas** (ler, editar,
+  duplicar, excluir oferta alheia, ler imagem alheia, usar imagem alheia, prévia de oferta alheia).
+- Frontend: `tsc -b` ✔, `eslint` ✔, **15 testes Vitest OK** (+4: formulário com detecção de loja,
+  desconto e envio; validação de preço; formatação WhatsApp sem interpretar HTML), `vite build` ✔.
+- Ponta a ponta na stack Docker, pelo nginx: upload PNG 800×800 → recodificado; WEBP falso → 422;
+  8 MB → 413 com mensagem em português; oferta com loja detectada (Mercado Livre) e 40% de
+  desconto; prévia completa; imagem servida só com token (sem token → 401).
+
+### Fora do escopo por enquanto
+- Importar dados automaticamente a partir do link do produto (exigiria acessar sites de terceiros).
+- Validade da oferta (data de expiração).
+
+## Próximas tarefas — Etapa 5
+- [ ] Campanhas: ofertas × grupos × números, modelo e texto ajustável, imediata/agendada/recorrente.
+- [ ] Publicações (uma por oferta × grupo) com PENDING/PROCESSING/SENT/FAILED/CANCELLED.
+- [ ] Fila no Redis + worker (D2/D3), retentativas com backoff, prevenção de duplicidade.
+- [ ] Limites anti-spam configuráveis; número alternativo só em falha técnica (nunca em restrição).
+- [ ] Envio pela Evolution (`sendMedia` com imagem em base64 / `sendText`); histórico.

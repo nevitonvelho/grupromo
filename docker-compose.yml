@@ -143,6 +143,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-GRUPIX <nao-responda@grupix.local>}
       GRUPIX_ADMIN_EMAIL: ${GRUPIX_ADMIN_EMAIL:-}
       GRUPIX_ADMIN_PASSWORD: ${GRUPIX_ADMIN_PASSWORD:-}
+      MEDIA_STORAGE_PATH: /data/uploads
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/liveness || exit 1"]
@@ -150,6 +151,9 @@ services:
       timeout: 5s
       retries: 10
       start_period: 60s
+    volumes:
+      # Imagens das ofertas. Inclua este volume no backup do servidor.
+      - grupix-uploads:/data/uploads
     networks: [grupix-internal]
     logging: *default-logging
 
@@ -189,5 +193,6 @@ networks:
 
 volumes:
   postgres-data:
+  grupix-uploads:
   redis-data:
   evolution-instances:

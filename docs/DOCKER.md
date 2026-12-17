@@ -5,7 +5,7 @@
 | Serviço | Imagem | Porta no host | Volume | Health check |
 |---|---|---|---|---|
 | `frontend` | build local (nginx-unprivileged) | `${FRONTEND_BIND}:${FRONTEND_PORT}` → 8080 | — | `GET /healthz` |
-| `backend` | build local (Temurin 21 JRE, usuário não-root) | nenhuma | — | `GET /actuator/health/liveness` |
+| `backend` | build local (Temurin 21 JRE, usuário não-root) | nenhuma | `grupix-uploads` (imagens das ofertas) | `GET /actuator/health/liveness` |
 | `postgres` | `postgres:17-alpine` | nenhuma | `postgres-data` | `pg_isready` |
 | `redis` | `redis:7.4-alpine` (senha, AOF) | nenhuma | `redis-data` | `redis-cli ping` |
 | `evolution-api` | `evoapicloud/evolution-api:${EVOLUTION_IMAGE_TAG}` | nenhuma | `evolution-instances` | `GET /` |
@@ -71,5 +71,6 @@ As portas 5433/6380 evitam conflito com PostgreSQL/Redis já instalados na máqu
   `frontend` e mantenha `FRONTEND_BIND=127.0.0.1` se o proxy estiver no mesmo host.
 - `CORS_ALLOWED_ORIGINS` deve conter apenas o domínio HTTPS do painel.
 - `SWAGGER_ENABLED=false`.
-- Faça backup do volume `postgres-data` (ex.: `pg_dump` agendado) e de `evolution-instances`.
+- Faça backup do volume `postgres-data` (ex.: `pg_dump` agendado), de `evolution-instances` e de
+  `grupix-uploads` (imagens das ofertas).
 - Os logs do backend são JSON (formato ECS) com `requestId` — prontos para Loki/ELK.

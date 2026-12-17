@@ -62,6 +62,18 @@
 | PATCH | `/api/v1/groups/{id}` | usuário de empresa | `{active?, favorite?}`; ativar grupo sem número apto → 409 `group-not-sendable` |
 | PATCH | `/api/v1/groups` | usuário de empresa | Em lote: `{ids (≤ 500), active?, favorite?}` → `{updated, skipped}` |
 | GET | `/api/v1/groups/sync` | usuário de empresa | Situação da busca de grupos por número + totais |
+| GET | `/api/v1/offers` | usuário de empresa | Ofertas paginadas (`search` em título/cupom/categoria, `marketplace`, `status`, `category`) |
+| POST | `/api/v1/offers` | usuário de empresa | Cadastra; loja detectada pelo link se omitida (`invalid-price`, `invalid-url` → 422) |
+| GET / PUT / DELETE | `/api/v1/offers/{id}` | usuário de empresa | Detalhe / editar / excluir |
+| POST | `/api/v1/offers/{id}/duplicate` | usuário de empresa | Cópia com o título "(cópia)" e a mesma imagem |
+| GET | `/api/v1/offers/marketplaces`, `/api/v1/offers/categories` | usuário de empresa | Lojas / categorias já usadas |
+| POST | `/api/v1/media` | usuário de empresa | `multipart` campo `file`: JPG/PNG ≤ 5 MB (`invalid-image` 422, `image-too-large` 413) |
+| GET | `/api/v1/media/{id}` | usuário de empresa | Conteúdo da imagem (somente da própria empresa) |
+| GET / POST | `/api/v1/templates` | usuário de empresa | Modelos (a empresa recebe o "Padrão" no primeiro acesso) / criar (`unknown-variable` 422) |
+| PUT / DELETE | `/api/v1/templates/{id}` | usuário de empresa | Editar / excluir (o padrão não pode ser excluído: `default-template` 409) |
+| POST | `/api/v1/templates/{id}/default` | usuário de empresa | Torna o modelo padrão |
+| GET | `/api/v1/templates/variables` | usuário de empresa | Variáveis disponíveis |
+| POST | `/api/v1/templates/preview` | usuário de empresa | Texto final: `{body?|templateId?, offerId?|offer?}` → `{text, length, limit, exceedsLimit, unknownVariables}` |
 | POST | `/api/v1/groups/sync[?instanceId=]` | usuário de empresa | 202; busca os grupos em segundo plano (`no-connected-instance`, `instance-not-connected` → 409) |
 | POST | `/api/v1/whatsapp/instances/{id}/connect` | usuário de empresa | QR Code (`no-store`) ou "já conectado" |
 | POST | `/api/v1/whatsapp/instances/{id}/sync` | usuário de empresa | Atualiza o status consultando a Evolution |

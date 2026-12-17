@@ -23,3 +23,7 @@ grupix:
     read-timeout: 200ms
   groups:
     sync-async: false
+  media:
+    storage-path: ${java.io.tmpdir}/grupix-test-uploads
+  scheduling:
+    enabled: false

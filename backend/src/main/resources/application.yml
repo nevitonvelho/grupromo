@@ -32,6 +32,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      # Um pouco acima do limite de imagem para a mensagem de erro amigável vir do MediaService
+      max-file-size: 6MB
+      max-request-size: 7MB
   mail:
     host: ${SMTP_HOST:localhost}
     port: ${SMTP_PORT:1025}
@@ -114,3 +119,7 @@ grupix:
   groups:
     # Busca de grupos em segundo plano (desligado nos testes para resultados determinísticos)
     sync-async: true
+  media:
+    # Pasta das imagens enviadas (no Docker: volume grupix-uploads em /data/uploads)
+    storage-path: ${MEDIA_STORAGE_PATH:./data/uploads}
+    max-image-size: 5MB

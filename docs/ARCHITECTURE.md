@@ -157,9 +157,19 @@ Cada decisão lista as alternativas consideradas e a escolha recomendada.
 - *Candidatos (Brasil, PIX + boleto + cartão recorrente):* **Asaas** (recomendado: API simples,
   sandbox gratuito, assinaturas nativas), Mercado Pago, Stripe (PIX limitado), Pagar.me.
 
-### D7. Armazenamento de imagens  ⏳ decisão pendente (Etapa 4)
-- *Recomendação:* interface `FileStorage` com implementação S3-compatível (AWS S3, Cloudflare
-  R2, MinIO). Em desenvolvimento, MinIO no Compose ou filesystem em volume.
+### D7. Armazenamento de imagens  ✅ decidido (2026-12-17): disco do servidor
+- Interface `MediaStorage`; implementação `LocalDiskMediaStorage` no volume `grupix-uploads`
+  (`/data/uploads/<tenantId>/<uuid>.<ext>`). Chaves geradas pelo sistema; o caminho é conferido
+  para nunca sair da pasta raiz.
+- *Por quê:* funciona sem conta nem credenciais externas e atende um único servidor.
+  *Custo:* o backup do volume é responsabilidade da operação, e com mais de um servidor será
+  preciso migrar para S3/R2 (basta outra implementação da interface; as telas não mudam).
+- Upload: tipo identificado pelo conteúdo (JPEG/PNG), dimensões checadas antes de decodificar
+  (≤ 4096 px, ≤ 16 MP), imagem recodificada (remove EXIF/GPS e dados anexados), 5 MB. O
+  navegador converte WEBP/AVIF/GIF e imagens grandes para JPG antes de enviar.
+- Leitura só autenticada e da própria empresa (`GET /api/v1/media/{id}`, cache privado). O
+  envio ao WhatsApp (Etapa 5) usará o conteúdo em base64, sem URL pública.
+- Imagens que nenhuma oferta usa há mais de 24 h são apagadas de hora em hora.
 
 ### D8. Envio de e-mail (recuperação de senha)  ✅ implementado (provedor de produção pendente)
 - SMTP genérico via Spring Mail (funciona com Amazon SES, Resend, Brevo, Mailgun).

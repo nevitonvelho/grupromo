@@ -11,7 +11,8 @@ RUN --mount=type=cache,target=/root/.m2 mvn -q -B -DskipTests package \
 
 # ---- runtime --------------------------------------------------------------
 FROM eclipse-temurin:21-jre-alpine
-RUN addgroup -S grupix && adduser -S -G grupix -H grupix
+RUN addgroup -S grupix && adduser -S -G grupix -H grupix \
+    && mkdir -p /data/uploads && chown grupix:grupix /data/uploads
 WORKDIR /app
 COPY --from=build /workspace/target/extracted/dependencies/ ./
 COPY --from=build /workspace/target/extracted/spring-boot-loader/ ./

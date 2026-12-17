@@ -1,0 +1,157 @@
+package com.grupix.offer;
+
+import com.grupix.audit.AuditService;
+import com.grupix.media.MediaService;
+import com.grupix.offer.dto.OfferDtos.OfferPage;
+import com.grupix.offer.dto.OfferDtos.OfferRequest;
+import com.grupix.offer.dto.OfferDtos.OfferResponse;
+import com.grupix.shared.error.BusinessException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Cadastro de ofertas. Tudo filtrado pelo tenant do token; IDs de outra empresa → 404. */
+@Service
+public class OfferService {
+
+    static final int MAX_PAGE_SIZE = 100;
+
+    private final OfferRepository repository;
+    private final MediaService media;
+    private final AuditService audit;
+
+    public OfferService(OfferRepository repository, MediaService media, AuditService audit) {
+        this.repository = repository;
+        this.media = media;
+        this.audit = audit;
+    }
+
+    public record Filter(String search, Marketplace marketplace, OfferStatus status, String category) {
+    }
+
+    @Transactional(readOnly = true)
+    public OfferPage list(UUID tenantId, Filter filter, int page, int size) {
+        Specification<Offer> spec = (root, q, cb) -> cb.equal(root.get("tenantId"), tenantId);
+        if (filter.search() != null && !filter.search().isBlank()) {
+            String pattern = "%" + filter.search().strip().toLowerCase(Locale.ROOT)
+                    .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            spec = spec.and((root, q, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("title")), pattern, '\\'),
+                    cb.like(cb.lower(root.get("coupon")), pattern, '\\'),
+                    cb.like(cb.lower(root.get("category")), pattern, '\\')));
+        }
+        if (filter.marketplace() != null) {
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("marketplace"), filter.marketplace()));
+        }
+        if (filter.status() != null) {
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), filter.status()));
+        }
+        if (filter.category() != null && !filter.category().isBlank()) {
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("category"), filter.category().strip()));
+        }
+        Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
+        Page<Offer> result = repository.findAll(spec,
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE), sort));
+        return new OfferPage(result.getContent().stream().map(OfferResponse::of).toList(),
+                result.getTotalElements(), result.getNumber(), result.getSize());
+    }
+
+    @Transactional(readOnly = true)
+    public OfferResponse get(UUID tenantId, UUID id) {
+        return OfferResponse.of(find(tenantId, id));
+    }
+
+    @Transactional(readOnly = true)
+    public Offer require(UUID tenantId, UUID id) {
+        return find(tenantId, id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> categories(UUID tenantId) {
+        return repository.findCategories(tenantId);
+    }
+
+    @Transactional
+    public OfferResponse create(UUID tenantId, UUID userId, OfferRequest request) {
+        Offer offer = new Offer(tenantId, userId);
+        apply(tenantId, offer, request);
+        repository.save(offer);
+        audit.record(tenantId, userId, "OFFER_CREATED", "offer", offer.getId(), Map.of("title", offer.getTitle()));
+        return OfferResponse.of(offer);
+    }
+
+    @Transactional
+    public OfferResponse update(UUID tenantId, UUID userId, UUID id, OfferRequest request) {
+        Offer offer = find(tenantId, id);
+        apply(tenantId, offer, request);
+        audit.record(tenantId, userId, "OFFER_UPDATED", "offer", id, Map.of("title", offer.getTitle()));
+        return OfferResponse.of(offer);
+    }
+
+    @Transactional
+    public OfferResponse duplicate(UUID tenantId, UUID userId, UUID id) {
+        Offer source = find(tenantId, id);
+        String title = source.getTitle().length() > 150 ? source.getTitle().substring(0, 150) : source.getTitle();
+        Offer copy = repository.save(source.duplicate(userId, title + " (cópia)"));
+        audit.record(tenantId, userId, "OFFER_DUPLICATED", "offer", copy.getId(), Map.of("from", id.toString()));
+        return OfferResponse.of(copy);
+    }
+
+    /** A imagem, se não for usada por outra oferta, é apagada pela limpeza de arquivos sem uso. */
+    @Transactional
+    public void delete(UUID tenantId, UUID userId, UUID id) {
+        Offer offer = find(tenantId, id);
+        repository.delete(offer);
+        audit.record(tenantId, userId, "OFFER_DELETED", "offer", id, Map.of("title", offer.getTitle()));
+    }
+
+    private void apply(UUID tenantId, Offer offer, OfferRequest r) {
+        String url = validateUrl(r.productUrl());
+        if (r.originalPrice() != null && r.promoPrice().compareTo(r.originalPrice()) >= 0) {
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid-price",
+                    "O preço antes do desconto precisa ser maior que o preço atual.");
+        }
+        if (r.imageId() != null) {
+            media.require(tenantId, r.imageId()); // imagem de outra empresa → 404
+        }
+        offer.update(r.title().strip(), blankToNull(r.description()), r.originalPrice(), r.promoPrice(),
+                blankToNull(r.coupon()), url, r.marketplace() != null ? r.marketplace() : Marketplace.detect(url),
+                blankToNull(r.category()), r.imageId(), r.status() != null ? r.status() : OfferStatus.ACTIVE);
+    }
+
+    /** Aceita apenas links http(s) absolutos. O GRUPIX nunca acessa o link (evita SSRF). */
+    static String validateUrl(String raw) {
+        String url = raw.strip();
+        try {
+            URI uri = new URI(url);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if ((!scheme.equals("http") && !scheme.equals("https")) || uri.getHost() == null
+                    || !uri.getHost().contains(".")) {
+                throw new URISyntaxException(url, "esquema ou host inválido");
+            }
+        } catch (URISyntaxException ex) {
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid-url",
+                    "Informe um link completo, começando com https://");
+        }
+        return url;
+    }
+
+    private Offer find(UUID tenantId, UUID id) {
+        return repository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "not-found", "Oferta não encontrada."));
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
+    }
+}
