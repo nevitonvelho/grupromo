@@ -1,0 +1,40 @@
+# Perfil de desenvolvimento: backend rodando fora do Docker (mvn spring-boot:run),
+# conectado aos serviços expostos pelo docker-compose.dev.yml em 127.0.0.1.
+# Aceita diretamente as variáveis do .env da raiz:  set -a; source ../.env; set +a
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:${DEV_POSTGRES_PORT:5433}/${POSTGRES_DB:grupix}}
+    username: ${DB_USERNAME:${POSTGRES_USER:grupix}}
+    password: ${DB_PASSWORD:${POSTGRES_PASSWORD:}}
+  data:
+    redis:
+      port: ${REDIS_PORT:${DEV_REDIS_PORT:6380}}
+  mail:
+    port: ${SMTP_PORT:${DEV_SMTP_PORT:1025}}
+
+server:
+  port: ${SERVER_PORT:8081}
+
+logging:
+  structured:
+    format:
+      console: ""
+  level:
+    com.grupix: DEBUG
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+grupix:
+  app:
+    public-url: ${DEV_APP_PUBLIC_URL:http://localhost:5173}
+  cors:
+    allowed-origins: ${DEV_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  security:
+    cookie-secure: false
+  evolution:
+    # Evolution (no Docker) alcança o backend rodando no host
+    webhook-base-url: ${DEV_EVOLUTION_WEBHOOK_BASE_URL:http://host.docker.internal:8081}

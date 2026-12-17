@@ -1,0 +1,25 @@
+logging:
+  structured:
+    format:
+      console: ""
+
+grupix:
+  app:
+    public-url: https://app.grupix.test
+  cors:
+    allowed-origins: https://app.grupix.test
+  security:
+    jwt-secret: test-secret-test-secret-test-secret-0123456789
+    cookie-secure: false
+    bcrypt-strength: 4
+  rate-limit:
+    enabled: false
+  evolution:
+    # Endereço propositalmente inacessível: a Evolution API não roda nos testes.
+    base-url: http://127.0.0.1:1
+    api-key: test-key
+    webhook-base-url: http://backend:8080
+    connect-timeout: 200ms
+    read-timeout: 200ms
+  groups:
+    sync-async: false

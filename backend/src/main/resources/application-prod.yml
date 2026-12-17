@@ -1,0 +1,8 @@
+# Perfil de produção: logs estruturados (ECS/JSON) e nenhuma superfície de debug.
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: INFO
+    com.grupix: INFO

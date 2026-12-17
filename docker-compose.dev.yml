@@ -1,0 +1,32 @@
+# Overlay de desenvolvimento: expõe serviços de infraestrutura apenas em 127.0.0.1
+# para rodar backend (mvn spring-boot:run) e frontend (npm run dev) fora do Docker.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis evolution-api mailpit
+#
+# Nunca use este arquivo em produção.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${DEV_POSTGRES_PORT:-5433}:5432"
+  redis:
+    ports:
+      - "127.0.0.1:${DEV_REDIS_PORT:-6380}:6379"
+  evolution-api:
+    environment:
+      # Backend fora do Docker chama a Evolution por localhost
+      SERVER_URL: http://localhost:8085
+    ports:
+      - "127.0.0.1:8085:8080"
+    # Permite que a Evolution entregue webhooks ao backend rodando no host (porta 8081)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  mailpit:
+    ports:
+      - "127.0.0.1:${DEV_SMTP_PORT:-1025}:1025"
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      SERVER_PORT: "8080"
+      SWAGGER_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8081:8080"

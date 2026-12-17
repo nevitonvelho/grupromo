@@ -1,0 +1,18 @@
+import { Button, Result } from 'antd';
+import { useNavigate } from 'react-router-dom';
+
+export function NotFoundPage() {
+  const navigate = useNavigate();
+  return (
+    <Result
+      status="404"
+      title="Página não encontrada"
+      subTitle="O endereço acessado não existe ou foi movido."
+      extra={
+        <Button type="primary" onClick={() => navigate('/')}>
+          Ir para a visão geral
+        </Button>
+      }
+    />
+  );
+}
