@@ -3,6 +3,8 @@ package com.grupix.offer;
 import com.grupix.offer.dto.OfferDtos.MarketplaceOption;
 import com.grupix.offer.dto.OfferDtos.OfferPage;
 import com.grupix.offer.dto.OfferDtos.OfferRequest;
+import com.grupix.offer.dto.OfferDtos.PriceCheckRequest;
+import com.grupix.offer.dto.OfferDtos.PriceCheckResponse;
 import com.grupix.offer.dto.OfferDtos.OfferResponse;
 import com.grupix.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -58,6 +60,25 @@ public class OfferController {
     @Operation(summary = "Categorias já usadas pela empresa")
     public List<String> categories() {
         return service.categories(CurrentUser.requireTenantId());
+    }
+
+    @GetMapping("/by-source")
+    @Operation(summary = "Ofertas vinculadas a um produto da loja (chave da extensão)")
+    public List<OfferResponse> bySource(@RequestParam String key) {
+        return service.bySource(CurrentUser.requireTenantId(), key);
+    }
+
+    @GetMapping("/price-check")
+    @Operation(summary = "Ofertas ativas com produto vinculado e preço não conferido há N horas")
+    public List<OfferResponse> dueForPriceCheck(@RequestParam(defaultValue = "24") int olderThanHours,
+                                                @RequestParam(defaultValue = "50") int limit) {
+        return service.dueForPriceCheck(CurrentUser.requireTenantId(), olderThanHours, limit);
+    }
+
+    @PostMapping("/{id}/price")
+    @Operation(summary = "Registra o preço conferido na loja (ou indisponível, que desativa a oferta)")
+    public PriceCheckResponse checkPrice(@PathVariable UUID id, @Valid @RequestBody PriceCheckRequest request) {
+        return service.checkPrice(CurrentUser.requireTenantId(), CurrentUser.get().userId(), id, request);
     }
 
     @GetMapping("/{id}")

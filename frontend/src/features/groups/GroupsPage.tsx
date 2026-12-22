@@ -231,7 +231,7 @@ export function GroupsPage() {
 
       {noNumbers && (
         <Card>
-          <Empty image={<WhatsAppOutlined style={{ fontSize: 56, color: '#16A34A' }} />} styles={{ image: { height: 64 } }}
+          <Empty image={<WhatsAppOutlined style={{ fontSize: 56, color: '#2563EB' }} />} styles={{ image: { height: 64 } }}
             description={
               <>
                 <div style={{ fontWeight: 600, fontSize: 16, color: '#111827' }}>Conecte um número primeiro</div>
@@ -265,7 +265,7 @@ export function GroupsPage() {
           </Flex>
 
           {selected.length > 0 && (
-            <Flex gap={8} wrap align="center" style={{ padding: '8px 16px', background: '#F0FDF4', borderTop: '1px solid #E5E7EB' }}>
+            <Flex gap={8} wrap align="center" style={{ padding: '8px 16px', background: '#EFF6FF', borderTop: '1px solid #E5E7EB' }}>
               <Typography.Text strong style={{ marginRight: 8 }}>
                 {selected.length} {selected.length === 1 ? 'selecionado' : 'selecionados'}
               </Typography.Text>

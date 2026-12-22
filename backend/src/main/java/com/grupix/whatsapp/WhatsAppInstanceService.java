@@ -62,7 +62,7 @@ public class WhatsAppInstanceService {
     }
 
     /**
-     * Cria o número no GRUPIX e a instância correspondente na Evolution, já com o webhook
+     * Cria o número no Grupromo e a instância correspondente na Evolution, já com o webhook
      * autenticado por um segredo exclusivo (guardamos apenas o hash).
      */
     @Transactional

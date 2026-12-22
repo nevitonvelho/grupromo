@@ -59,6 +59,17 @@ public class Offer implements Persistable<UUID> {
     @Column(nullable = false, length = 20)
     private OfferStatus status = OfferStatus.ACTIVE;
 
+    /** Produto na loja ("AMAZON:B0…", "MERCADO_LIVRE:MLB…", "SHOPEE:loja:item"), ver {@link ProductSource}. */
+    @Column(name = "source_key", length = 80)
+    private String sourceKey;
+
+    /** Página do produto na loja (sem afiliado), aberta pela extensão para conferir o preço. */
+    @Column(name = "source_url", length = 2048)
+    private String sourceUrl;
+
+    @Column(name = "price_checked_at")
+    private Instant priceCheckedAt;
+
     @Column(name = "created_by", updatable = false)
     private UUID createdBy;
 
@@ -87,7 +98,33 @@ public class Offer implements Persistable<UUID> {
         Offer copy = new Offer(tenantId, userId);
         copy.update(newTitle, description, originalPrice, promoPrice, coupon, productUrl, marketplace, category,
                 imageId, status);
+        copy.sourceKey = sourceKey;
+        copy.sourceUrl = sourceUrl;
+        copy.priceCheckedAt = priceCheckedAt;
         return copy;
+    }
+
+    /** Vincula a oferta ao produto da loja. */
+    public void linkSource(ProductSource source) {
+        this.sourceKey = source.key();
+        this.sourceUrl = source.url();
+    }
+
+    /** Preço conferido na loja agora. O preço "de" só vale se for maior que o atual. */
+    public void checkedPrice(BigDecimal promo, BigDecimal original, Instant now) {
+        this.promoPrice = promo;
+        this.originalPrice = original != null && original.compareTo(promo) > 0 ? original : null;
+        this.priceCheckedAt = now;
+    }
+
+    /** Produto esgotado ou indisponível na loja: a oferta sai das campanhas. */
+    public void markUnavailable(Instant now) {
+        this.status = OfferStatus.INACTIVE;
+        this.priceCheckedAt = now;
+    }
+
+    public void reactivate() {
+        this.status = OfferStatus.ACTIVE;
     }
 
     public void update(String title, String description, BigDecimal originalPrice, BigDecimal promoPrice,
@@ -180,5 +217,17 @@ public class Offer implements Persistable<UUID> {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getSourceKey() {
+        return sourceKey;
+    }
+
+    public String getSourceUrl() {
+        return sourceUrl;
+    }
+
+    public Instant getPriceCheckedAt() {
+        return priceCheckedAt;
     }
 }

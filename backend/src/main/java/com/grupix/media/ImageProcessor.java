@@ -1,6 +1,7 @@
 package com.grupix.media;
 
 import com.grupix.shared.error.BusinessException;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -29,6 +30,8 @@ public class ImageProcessor {
 
     static final int MAX_SIDE = 4096;
     static final long MAX_PIXELS = 16_000_000L;
+    /** Lado máximo das imagens quadradas enviadas (o WhatsApp reduz as maiores). */
+    static final int SQUARE_MAX_SIDE = 1600;
     private static final float JPEG_QUALITY = 0.9f;
 
     public record ProcessedImage(byte[] bytes, String contentType, String extension, int width, int height) {
@@ -66,6 +69,30 @@ public class ImageProcessor {
             // Ex.: JPEG em CMYK, arquivo corrompido ou truncado.
             throw invalid("Não foi possível ler esta imagem. Salve-a como JPG ou PNG comum e tente de novo.");
         }
+    }
+
+    /** Prepara para envio uma imagem já validada por {@link #process}; se nada muda, devolve os mesmos bytes. */
+    public ProcessedImage format(byte[] input, String contentType, ImageFormat format) throws IOException {
+        BufferedImage image = format == ImageFormat.ORIGINAL ? null : ImageIO.read(new ByteArrayInputStream(input));
+        if (image == null || image.getWidth() == image.getHeight()) {
+            return new ProcessedImage(input, contentType, contentType.endsWith("png") ? "png" : "jpg",
+                    image == null ? 0 : image.getWidth(), image == null ? 0 : image.getHeight());
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        int base = format == ImageFormat.SQUARE_FIT ? Math.max(w, h) : Math.min(w, h);
+        int side = Math.min(base, SQUARE_MAX_SIDE);
+        double scale = (double) side / base;
+        int dw = Math.max(1, (int) Math.round(w * scale));
+        int dh = Math.max(1, (int) Math.round(h * scale));
+        BufferedImage square = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
+        var g = square.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, side, side);
+        g.drawImage(image, (side - dw) / 2, (side - dh) / 2, dw, dh, null);
+        g.dispose();
+        return new ProcessedImage(writeJpeg(square), "image/jpeg", "jpg", side, side);
     }
 
     private static BufferedImage toRgb(BufferedImage image) {

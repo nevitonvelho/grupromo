@@ -67,7 +67,7 @@ public class SystemStatusService {
 
         boolean coreUp = "UP".equals(components.get("database")) && "UP".equals(components.get("redis"));
         String overall = !coreUp ? "DOWN" : "UP".equals(components.get("evolution")) ? "UP" : "DEGRADED";
-        return new SystemStatusResponse("GRUPIX", version, overall, components, now);
+        return new SystemStatusResponse("Grupromo", version, overall, components, now);
     }
 
     private String statusOf(String path) {

@@ -89,11 +89,15 @@ logging:
     com.grupix: INFO
 
 grupix:
+  # api = só a API HTTP; worker = API + envio de publicações; all = tudo (desenvolvimento)
+  role: ${GRUPIX_ROLE:all}
   app:
     # Endereço público do painel (usado nos links enviados por e-mail)
     public-url: ${APP_PUBLIC_URL:http://localhost:8080}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    # Extensão do navegador. Em produção, fixe o ID publicado: chrome-extension://<id>
+    extension-origins: ${CORS_EXTENSION_ORIGINS:chrome-extension://*}
   security:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: 15m
@@ -103,7 +107,7 @@ grupix:
   rate-limit:
     enabled: true
   mail:
-    from: ${MAIL_FROM:GRUPIX <nao-responda@grupix.local>}
+    from: ${MAIL_FROM:Grupromo <nao-responda@grupix.local>}
   bootstrap:
     admin-email: ${GRUPIX_ADMIN_EMAIL:}
     admin-password: ${GRUPIX_ADMIN_PASSWORD:}
@@ -123,3 +127,15 @@ grupix:
     # Pasta das imagens enviadas (no Docker: volume grupix-uploads em /data/uploads)
     storage-path: ${MEDIA_STORAGE_PATH:./data/uploads}
     max-image-size: 5MB
+  publishing:
+    # Limites por número de WhatsApp (anti-spam). Valores conservadores; aumente com cautela.
+    min-interval: ${PUBLISHING_MIN_INTERVAL:45s}
+    jitter-ratio: 0.5
+    max-per-hour: ${PUBLISHING_MAX_PER_HOUR:30}
+    max-per-day: ${PUBLISHING_MAX_PER_DAY:200}
+    repeat-guard: 12h
+    max-attempts: 4
+    retry-base: 60s
+    processing-timeout: 5m
+    consumers: ${PUBLISHING_CONSUMERS:2}
+    zone: America/Sao_Paulo

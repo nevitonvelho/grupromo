@@ -21,8 +21,24 @@ export interface Offer {
   category?: string;
   imageId?: string;
   status: OfferStatus;
+  /** Produto na loja, ligado pela extensão (permite conferir o preço). */
+  sourceKey?: string;
+  sourceUrl?: string;
+  priceCheckedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Depois deste tempo sem conferência, o preço de uma oferta ligada à loja é considerado desatualizado. */
+export const PRICE_STALE_HOURS = 24;
+
+/** Situação do preço de uma oferta ligada a um produto da loja ({@code null} se não está ligada). */
+export function priceFreshness(o: { sourceUrl?: string; linked?: boolean; priceCheckedAt?: string }, now = Date.now()) {
+  if (!o.sourceUrl && !o.linked) return null;
+  if (!o.priceCheckedAt) return { stale: true, label: 'Preço nunca conferido' };
+  const hours = (now - Date.parse(o.priceCheckedAt)) / 3_600_000;
+  const ago = hours < 1 ? 'há menos de 1 h' : hours < 48 ? `há ${Math.round(hours)} h` : `há ${Math.round(hours / 24)} dias`;
+  return { stale: hours > PRICE_STALE_HOURS, label: `Preço conferido ${ago}` };
 }
 
 export interface OfferInput {

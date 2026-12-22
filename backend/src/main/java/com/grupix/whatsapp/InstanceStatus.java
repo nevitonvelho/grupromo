@@ -1,6 +1,6 @@
 package com.grupix.whatsapp;
 
-/** Situação de um número de WhatsApp no GRUPIX. */
+/** Situação de um número de WhatsApp no Grupromo. */
 public enum InstanceStatus {
     /** Criado; QR Code ainda não solicitado. */
     PENDING,

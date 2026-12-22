@@ -1,6 +1,6 @@
 package com.grupix.group;
 
-/** Se o GRUPIX consegue publicar no grupo, considerando os números que participam dele. */
+/** Se o Grupromo consegue publicar no grupo, considerando os números que participam dele. */
 public enum GroupAvailability {
     /** Pelo menos um número participa do grupo e tem permissão para enviar mensagens. */
     AVAILABLE,

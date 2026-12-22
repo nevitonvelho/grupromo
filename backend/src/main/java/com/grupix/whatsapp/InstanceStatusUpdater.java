@@ -49,6 +49,8 @@ public class InstanceStatusUpdater {
                 events.publishEvent(new InstanceConnectedEvent(instance.getId()));
             }
             if (status == InstanceStatus.RESTRICTED) {
+                events.publishEvent(new InstanceRestrictedEvent(instance.getTenantId(), instance.getId(),
+                        instance.getDisplayName()));
                 log.warn("Número {} restringido pelo WhatsApp; publicações pausadas", instance.getId());
             }
         }

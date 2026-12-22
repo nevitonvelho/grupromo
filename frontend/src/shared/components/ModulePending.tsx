@@ -18,7 +18,7 @@ export function ModulePending({ item }: { item: NavItem }) {
             <Typography.Paragraph type="secondary" style={{ maxWidth: 420, margin: '0 auto 12px' }}>
               {item.summary}
             </Typography.Paragraph>
-            <Tag color="green">Previsto para a Etapa {item.stage}</Tag>
+            <Tag color="blue">Previsto para a Etapa {item.stage}</Tag>
           </>
         }
       />

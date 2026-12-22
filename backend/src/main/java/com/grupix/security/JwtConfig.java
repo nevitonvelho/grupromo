@@ -22,6 +22,7 @@ public class JwtConfig {
 
     public static final String CLAIM_TENANT = "tid";
     public static final String CLAIM_ROLE = "role";
+    public static final String CLAIM_SCOPE = "scp";
 
     @Bean
     SecretKey jwtSigningKey(SecurityProperties properties) {

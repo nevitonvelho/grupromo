@@ -15,9 +15,9 @@ public class OpenApiConfig {
     OpenAPI grupixOpenApi() {
         return new OpenAPI()
             .info(new Info()
-                .title("GRUPIX API")
+                .title("Grupromo API")
                 .version("v1")
-                .description("API do GRUPIX — automação de publicações em grupos do WhatsApp."))
+                .description("API do Grupromo — automação de publicações em grupos do WhatsApp."))
             .components(new Components().addSecuritySchemes("bearerAuth",
                 new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
     }

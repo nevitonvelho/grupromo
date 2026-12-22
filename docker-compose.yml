@@ -1,4 +1,4 @@
-# GRUPIX — ambiente completo.
+# Grupromo — ambiente completo.
 # Uso: cp .env.example .env  (preencha os segredos)  &&  docker compose up -d --build
 #
 # Somente o frontend (nginx) publica porta no host. Backend, PostgreSQL, Redis e
@@ -117,7 +117,8 @@ services:
         condition: service_healthy
       evolution-api:
         condition: service_started
-    environment:
+    environment: &backend-env
+      GRUPIX_ROLE: api
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-grupix}
       DB_USERNAME: ${POSTGRES_USER}
@@ -130,6 +131,7 @@ services:
       # Endereço pelo qual a Evolution entrega webhooks ao backend (rede interna)
       EVOLUTION_WEBHOOK_BASE_URL: http://backend:8080
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+      CORS_EXTENSION_ORIGINS: ${CORS_EXTENSION_ORIGINS:-chrome-extension://*}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
@@ -140,7 +142,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_AUTH: ${SMTP_AUTH:-false}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
-      MAIL_FROM: ${MAIL_FROM:-GRUPIX <nao-responda@grupix.local>}
+      MAIL_FROM: ${MAIL_FROM:-Grupromo <nao-responda@grupix.local>}
       GRUPIX_ADMIN_EMAIL: ${GRUPIX_ADMIN_EMAIL:-}
       GRUPIX_ADMIN_PASSWORD: ${GRUPIX_ADMIN_PASSWORD:-}
       MEDIA_STORAGE_PATH: /data/uploads
@@ -153,6 +155,30 @@ services:
       start_period: 60s
     volumes:
       # Imagens das ofertas. Inclua este volume no backup do servidor.
+      - grupix-uploads:/data/uploads
+    networks: [grupix-internal]
+    logging: *default-logging
+
+  # Worker: mesmo JAR do backend, com GRUPIX_ROLE=worker. Planeja as execuções das campanhas,
+  # enfileira as publicações no Redis e envia pela Evolution API respeitando os limites anti-spam.
+  # Sem porta publicada. Pode ser reiniciado a qualquer momento: o estado fica no PostgreSQL.
+  worker:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      <<: *backend-env
+      GRUPIX_ROLE: worker
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/liveness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    volumes:
       - grupix-uploads:/data/uploads
     networks: [grupix-internal]
     logging: *default-logging

@@ -1,4 +1,4 @@
-# API do GRUPIX
+# API do Grupromo
 
 ## Convenções
 
@@ -41,6 +41,17 @@
 `Authorization: Bearer <accessToken>` (JWT de 15 min). O refresh token fica no cookie HttpOnly
 `grupix_rt` (`Path=/api/v1/auth`); o frontend nunca o lê. O tenant é sempre o do token.
 
+### Extensão do navegador
+
+`POST /api/v1/extension/login` (`{email, password, device}`) devolve um token opaco `gpxe_…`. A
+extensão troca esse token em `POST /api/v1/extension/token` (`{token}` no corpo) por um access token
+de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/POST /offers`,
+`GET /offers/categories`, `GET /offers/by-source?key=`, `GET /offers/price-check?olderThanHours=&limit=`,
+`POST /offers/{id}/price` (`{available, promoPrice, originalPrice, reactivate, sourceKey, sourceUrl}`), `POST /media`, `GET /media/{id}`, `GET /campaigns` e
+`POST /campaigns/{id}/offers`; qualquer outra rota responde 403. `POST /api/v1/extension/logout`
+(`{token}`) desconecta. No painel: `GET /api/v1/extension/sessions` e
+`DELETE /api/v1/extension/sessions/{id}`. Token inválido ou revogado → 401 `extension-session-expired`.
+
 ## Endpoints disponíveis
 
 | Método | Caminho | Acesso | Descrição |
@@ -54,6 +65,7 @@
 | POST | `/api/v1/auth/reset-password` | pública | Nova senha com o token do e-mail; encerra sessões |
 | PUT | `/api/v1/auth/password` | autenticado | Troca de senha; encerra as outras sessões |
 | GET / PUT | `/api/v1/me` | autenticado | Dados do usuário / alterar nome |
+| GET / PUT | `/api/v1/settings` | usuário de empresa / TENANT_ADMIN | `{imageFormat}`: `SQUARE_FIT` (padrão), `SQUARE_CROP` ou `ORIGINAL`; vale para os próximos envios |
 | GET / POST | `/api/v1/users` | TENANT_ADMIN | Usuários da empresa |
 | PUT / DELETE | `/api/v1/users/{id}` | TENANT_ADMIN | Alterar nome, perfil, situação / excluir |
 | GET / POST | `/api/v1/whatsapp/instances` | usuário de empresa | Números / adicionar |
@@ -78,6 +90,22 @@
 | POST | `/api/v1/whatsapp/instances/{id}/connect` | usuário de empresa | QR Code (`no-store`) ou "já conectado" |
 | POST | `/api/v1/whatsapp/instances/{id}/sync` | usuário de empresa | Atualiza o status consultando a Evolution |
 | POST | `/api/v1/whatsapp/instances/{id}/disconnect` | usuário de empresa | Desconecta o número |
+| GET | `/api/v1/campaigns` | usuário de empresa | Campanhas (`view=ALL|SCHEDULED`, `status`, `search`, `page`, `size`) com totais de publicações |
+| GET | `/api/v1/campaigns/limits` | usuário de empresa | Limites anti-spam vigentes |
+| POST | `/api/v1/campaigns` | usuário de empresa | Cria (`group-inactive`, `group-without-sender`, `offer-inactive`, `instance-restricted`, `unknown-variable`, `message-too-long`, `invalid-schedule`, `invalid-window`, `interval-too-short` → 422). Com `draft: true`, salva como rascunho (`DRAFT`): só o nome é obrigatório e nada é publicado; o PUT com `draft: false` publica e exige oferta (`offers-required` 422). Recorrentes publicam em rodadas: `offersPerRun` (1–100, padrão 10) ofertas no total, com até `pinnedPerRun` (padrão 2) das `pinnedOfferIds` em rodízio a cada `pinnedEveryRuns` rodadas (padrão 1); `repeatEveryMinutes` conta do fim da rodada. `mixOffers` (padrão `true`): envia sortido |
+| GET / PUT | `/api/v1/campaigns/{id}` | usuário de empresa | Detalhe / editar enquanto houver próxima execução (senão, `campaign-not-editable` 409). Já iniciada: com o mesmo `startAt`, mantém o ritmo; pendentes de ofertas/grupos retirados são canceladas |
+| DELETE | `/api/v1/campaigns/{id}` | usuário de empresa | Exclui um rascunho (`invalid-campaign-state` 409 se já publicada) |
+| POST | `/api/v1/campaigns/{id}/offers` | usuário de empresa / extensão | `{offerId}`: inclui oferta em campanha ativa/pausada com próxima execução (vale a partir dela; não duplica). `invalid-campaign-state` 409, `offer-inactive` 422 |
+| POST | `/api/v1/campaigns/{id}/pause` · `/resume` · `/cancel` | usuário de empresa | `invalid-campaign-state` 409; retomar com número restringido → `instance-restricted` 409 |
+| GET | `/api/v1/publications` | usuário de empresa | Histórico, do mais recente ao mais antigo (`campaignId`, `status`, `instanceId`, `groupId`, `search` = oferta, `from`, `to`, `page`, `size`), com `counts` por situação |
+| POST | `/api/v1/publications/{id}/cancel` | usuário de empresa | Cancela publicação aguardando envio (`publication-not-pending` 409) |
+| GET | `/api/v1/reports/publications` | usuário de empresa | Relatório (`from`, `to` em AAAA-MM-DD, inclusivos, até 366 dias; `campaignId`, `instanceId`, `groupId`): totais, período anterior, por dia, hora, campanha, grupo, número, oferta e motivos. `invalid-period` 422 |
+| GET | `/api/v1/reports/capacity` | usuário de empresa | Capacidade dos números: uso de hoje e da hora, pico dos últimos 7 dias, números necessários e recomendados (com 1 de reserva), grupos que ainda cabem e grupos sem número reserva |
+| GET | `/api/v1/group-links` | usuário de empresa | Links de grupos com grupo atual e ocupação |
+| POST | `/api/v1/group-links` | usuário de empresa | Cria o link e o 1º grupo (`participants-required`, `not-group-admin`, `invalid-limits` → 422; `slug-in-use`, `link-name-in-use` → 409; `group-link-failed` → 502) |
+| GET / PUT / DELETE | `/api/v1/group-links/{id}` | usuário de empresa | Detalhe com os grupos da sequência / editar (vale para os próximos grupos; `applyToExisting: [NAME, DESCRIPTION, PICTURE, ONLY_ADMINS, ONLY_ADMINS_EDIT, MEMBERS_INVITE]` aplica também aos existentes, em segundo plano: `pendingSettings`/`settingsError` em cada grupo) / excluir (grupos permanecem) |
+| PATCH | `/api/v1/group-links/{id}` | usuário de empresa | `{enabled}` |
+| GET | `/g/{slug}` | pública | 302 para o convite do grupo atual; 404 (HTML) se pausado/inexistente |
 | POST | `/webhooks/evolution/{id}` | segredo do número | Somente rede interna (Evolution → backend) |
 | GET | `/actuator/health/liveness` · `/readiness` | rede interna | Probes |
 

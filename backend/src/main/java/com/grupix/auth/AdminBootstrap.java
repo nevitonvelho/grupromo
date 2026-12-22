@@ -49,7 +49,7 @@ public class AdminBootstrap implements ApplicationRunner {
             log.warn("GRUPIX_ADMIN_EMAIL já pertence a um usuário de cliente; SUPER_ADMIN não foi criado");
             return;
         }
-        users.save(new User(null, "Administrador GRUPIX", email, passwordEncoder.encode(password), Role.SUPER_ADMIN));
+        users.save(new User(null, "Administrador Grupromo", email, passwordEncoder.encode(password), Role.SUPER_ADMIN));
         log.info("SUPER_ADMIN inicial criado");
     }
 }

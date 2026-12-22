@@ -14,7 +14,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
           </Typography.Text>
         )}
       </div>
-      {actions}
+      {actions && <Flex gap={8} wrap>{actions}</Flex>}
     </Flex>
   );
 }

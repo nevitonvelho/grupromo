@@ -42,7 +42,7 @@ export function TemplatesTab() {
               <Flex justify="space-between" align="center" gap={8}>
                 <Flex gap={8} align="center" style={{ minWidth: 0 }}>
                   <Typography.Text strong ellipsis>{t.name}</Typography.Text>
-                  {t.isDefault && <Tag color="green">Padrão</Tag>}
+                  {t.isDefault && <Tag color="blue">Padrão</Tag>}
                 </Flex>
                 <Dropdown trigger={['click']} menu={{ items: [
                   { key: 'edit', icon: <EditOutlined />, label: 'Editar', onClick: () => setEditing(t) },

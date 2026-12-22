@@ -4,12 +4,15 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { brand } from '@/app/theme';
 import { formatPhone, type WhatsAppInstance } from '../api/whatsappApi';
+import { notReadyReason, type NumberUsage } from '../api/capacityApi';
 import { STATUS_META } from './statusMeta';
 
 dayjs.extend(relativeTime);
 
 interface InstanceCardProps {
   instance: WhatsAppInstance;
+  /** Ausente enquanto carrega. */
+  usage?: NumberUsage;
   busy: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
@@ -17,7 +20,7 @@ interface InstanceCardProps {
   onDelete: () => void;
 }
 
-export function InstanceCard({ instance, busy, onConnect, onDisconnect, onRename, onDelete }: InstanceCardProps) {
+export function InstanceCard({ instance, usage, busy, onConnect, onDisconnect, onRename, onDelete }: InstanceCardProps) {
   const meta = STATUS_META[instance.status];
   const connected = instance.status === 'CONNECTED';
 
@@ -27,7 +30,7 @@ export function InstanceCard({ instance, busy, onConnect, onDisconnect, onRename
         <Flex gap={12} align="center" style={{ minWidth: 0 }}>
           <Flex align="center" justify="center" style={{
             width: 40, height: 40, borderRadius: 10, flexShrink: 0,
-            background: connected ? '#DCFCE7' : '#F1F5F9', color: connected ? brand.primary : '#64748B', fontSize: 20,
+            background: connected ? '#DCFCE7' : '#F1F5F9', color: connected ? brand.success : '#64748B', fontSize: 20,
           }}>
             <WhatsAppOutlined />
           </Flex>
@@ -52,16 +55,22 @@ export function InstanceCard({ instance, busy, onConnect, onDisconnect, onRename
         </Dropdown>
       </Flex>
 
-      <div>
+      <Flex align="center" gap={8}>
         <Tag color={meta.color}>{meta.label}</Tag>
         {instance.profileName && (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{instance.profileName}</Typography.Text>
         )}
-      </div>
+      </Flex>
 
       {instance.statusReason && instance.status !== 'CONNECTED' && (
         <Alert type={instance.status === 'RESTRICTED' ? 'error' : 'warning'} showIcon message={instance.statusReason}
           style={{ fontSize: 13 }} />
+      )}
+
+      {connected && usage && (
+        <Typography.Text type={usage.ready ? undefined : 'warning'} style={{ fontSize: 13 }}>
+          {notReadyReason(usage) ?? `Publica em ${usage.groups} ${usage.groups === 1 ? 'grupo' : 'grupos'}`}
+        </Typography.Text>
       )}
 
       <Typography.Text type="secondary" style={{ fontSize: 12, marginTop: 'auto' }}>

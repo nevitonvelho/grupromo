@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Grupromo — Importar ofertas",
+  "short_name": "Grupromo",
+  "version": "1.3.0",
+  "description": "Cria ofertas no Grupromo a partir de produtos da Amazon, Mercado Livre e Shopee e inclui nas suas campanhas.",
+  "minimum_chrome_version": "116",
+  "permissions": ["scripting", "storage", "sidePanel", "alarms"],
+  "host_permissions": [
+    "https://app.grupromo.com.br/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://www.amazon.com.br/*",
+    "https://amazon.com.br/*",
+    "https://*.mercadolivre.com.br/*",
+    "https://mercadolivre.com.br/*",
+    "https://shopee.com.br/*",
+    "https://*.shopee.com.br/*",
+    "https://*.media-amazon.com/*",
+    "https://*.ssl-images-amazon.com/*",
+    "https://*.mlstatic.com/*",
+    "https://*.susercontent.com/*"
+  ],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "panel/panel.html" },
+  "action": {
+    "default_title": "Abrir o Grupromo",
+    "default_icon": { "16": "assets/icon-16.png", "32": "assets/icon-32.png", "48": "assets/icon-48.png", "128": "assets/icon-128.png" }
+  },
+  "icons": { "16": "assets/icon-16.png", "32": "assets/icon-32.png", "48": "assets/icon-48.png", "128": "assets/icon-128.png" }
+}

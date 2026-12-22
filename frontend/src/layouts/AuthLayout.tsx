@@ -17,13 +17,13 @@ export function AuthLayout() {
       style={{ minHeight: '100vh', padding: '32px 16px', background: brand.background }}
     >
       <div style={{ marginBottom: 24 }}>
-        <Logo />
+        <Logo vertical />
       </div>
       <Card style={{ width: '100%', maxWidth: 420 }} styles={{ body: { padding: 32 } }}>
         <Outlet />
       </Card>
       <Typography.Text type="secondary" style={{ marginTop: 24, fontSize: 12 }}>
-        Automação de ofertas para grupos de WhatsApp
+        Suas ofertas, em todos os grupos, na hora certa.
       </Typography.Text>
     </Flex>
   );

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Avatar, Badge, Button, Drawer, Dropdown, Flex, Grid, Layout, Menu, Tooltip, Typography } from 'antd';
 import { LogoutOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, UserOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -89,6 +90,10 @@ export function AppLayout() {
   const { sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen } = useUiStore();
 
   const current = findNavItemByPath(location.pathname);
+  useEffect(() => {
+    document.title = current ? `Grupromo · ${current.label}` : 'Grupromo';
+    return () => { document.title = 'Grupromo'; };
+  }, [current]);
   const menu = (
     <Menu
       mode="inline"

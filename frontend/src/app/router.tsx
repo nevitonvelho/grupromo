@@ -11,6 +11,11 @@ import { WhatsAppPage } from '@/features/whatsapp/WhatsAppPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { GroupsPage } from '@/features/groups/GroupsPage';
 import { OffersPage } from '@/features/offers/OffersPage';
+import { CampaignsPage } from '@/features/campaigns/CampaignsPage';
+import { SchedulesPage } from '@/features/campaigns/SchedulesPage';
+import { HistoryPage } from '@/features/campaigns/HistoryPage';
+import { GroupLinksPage } from '@/features/grouplinks/GroupLinksPage';
+import { LazyReportsPage } from '@/features/reports/LazyReportsPage';
 import { PendingModulePage } from '@/pages/PendingModulePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { NAV_ITEMS } from '@/shared/config/navigation';
@@ -19,7 +24,12 @@ import { NAV_ITEMS } from '@/shared/config/navigation';
 const IMPLEMENTED: Record<string, React.ReactNode> = {
   whatsapp: <WhatsAppPage />,
   groups: <GroupsPage />,
+  links: <GroupLinksPage />,
   offers: <OffersPage />,
+  campaigns: <CampaignsPage />,
+  schedules: <SchedulesPage />,
+  history: <HistoryPage />,
+  reports: <LazyReportsPage />,
   settings: <SettingsPage />,
 };
 

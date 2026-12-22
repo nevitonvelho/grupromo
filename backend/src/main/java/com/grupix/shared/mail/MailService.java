@@ -20,7 +20,7 @@ public class MailService {
     private final JavaMailSender sender;
     private final String from;
 
-    public MailService(JavaMailSender sender, @Value("${grupix.mail.from:GRUPIX <nao-responda@grupix.local>}") String from) {
+    public MailService(JavaMailSender sender, @Value("${grupix.mail.from:Grupromo <nao-responda@grupix.local>}") String from) {
         this.sender = sender;
         this.from = from;
     }

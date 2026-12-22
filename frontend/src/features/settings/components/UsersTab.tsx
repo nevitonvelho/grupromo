@@ -42,7 +42,7 @@ export function UsersTab() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 16 }}>
-        <Typography.Text type="secondary">Pessoas da sua empresa com acesso ao GRUPIX.</Typography.Text>
+        <Typography.Text type="secondary">Pessoas da sua empresa com acesso ao Grupromo.</Typography.Text>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Adicionar usuário</Button>
       </Flex>
       {users.isError && <Alert type="error" showIcon message={errorMessage(users.error)} style={{ marginBottom: 16 }} />}

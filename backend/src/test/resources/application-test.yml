@@ -27,3 +27,6 @@ grupix:
     storage-path: ${java.io.tmpdir}/grupix-test-uploads
   scheduling:
     enabled: false
+  publishing:
+    # Os testes chamam o planejador/processador diretamente (sem threads consumindo a fila).
+    consumers: 0

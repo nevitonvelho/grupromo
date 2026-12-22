@@ -41,7 +41,7 @@ class FoundationIntegrationTest {
     void publicStatusReportsComponentsWithoutDetails() throws Exception {
         mvc.perform(get("/api/v1/system/status"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.application").value("GRUPIX"))
+            .andExpect(jsonPath("$.application").value("Grupromo"))
             .andExpect(jsonPath("$.components.database").value("UP"))
             .andExpect(jsonPath("$.components.redis").value("UP"))
             // Evolution não roda nos testes: plataforma degradada, mas no ar

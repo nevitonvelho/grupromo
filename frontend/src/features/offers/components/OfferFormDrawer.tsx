@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch, type Control, type FieldPath } from 'react-hook-form';
 import { z } from 'zod';
 import type { ReactNode } from 'react';
+import { imageFormatStyle, useTenantSettings } from '@/features/settings/api/settingsApi';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import {
   MARKETPLACES, detectMarketplace, discountOf, offerKeys, offersApi, useCategories, useInvalidatingMutation, usePreview,
@@ -66,6 +67,7 @@ interface Props {
 
 export function OfferFormDrawer({ offer, onClose }: Props) {
   const { message } = App.useApp();
+  const settings = useTenantSettings();
   const { control, handleSubmit, setValue, setError, getFieldState } = useForm<OfferForm>({
     resolver: zodResolver(schema), defaultValues: offer ? toForm(offer) : EMPTY, mode: 'onTouched',
   });
@@ -135,8 +137,8 @@ export function OfferFormDrawer({ offer, onClose }: Props) {
 
   const discount = discountOf(values.originalPrice, values.promoPrice);
   const imageNode = values.imageId ? (
-    localImage ? <img src={localImage} alt="Imagem da oferta" style={{ width: '100%', display: 'block' }} />
-      : <MediaImage id={values.imageId} alt="Imagem da oferta" style={{ width: '100%', aspectRatio: '1', display: 'block' }} />
+    localImage ? <img src={localImage} alt="Imagem da oferta" style={imageFormatStyle(settings.data?.imageFormat)} />
+      : <MediaImage id={values.imageId} alt="Imagem da oferta" style={imageFormatStyle(settings.data?.imageFormat)} />
   ) : undefined;
 
   return (
@@ -168,7 +170,7 @@ export function OfferFormDrawer({ offer, onClose }: Props) {
               <Col xs={24} sm={12}>
                 <Field control={control} name="originalPrice" label="Preço antes do desconto"
                   extra={discount
-                    ? <Tag color="green" style={{ marginTop: 4 }}>{discount}% de desconto</Tag>
+                    ? <Tag color="blue" style={{ marginTop: 4 }}>{discount}% de desconto</Tag>
                     : 'Opcional. Preencha só se estiver em promoção: aparece riscado na mensagem.'}>
                   {(f) => <MoneyInput value={f.value as number | undefined} onChange={f.onChange} onBlur={f.onBlur} />}
                 </Field>

@@ -1,4 +1,4 @@
-# GRUPIX
+# Grupromo
 
 Plataforma SaaS para gerenciamento e automação de publicações de ofertas em grupos do WhatsApp.
 Cada cliente conecta seus próprios números, organiza grupos, cadastra ofertas e agenda campanhas

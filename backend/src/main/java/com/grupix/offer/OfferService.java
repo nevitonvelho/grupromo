@@ -3,15 +3,21 @@ package com.grupix.offer;
 import com.grupix.audit.AuditService;
 import com.grupix.media.MediaService;
 import com.grupix.offer.dto.OfferDtos.OfferPage;
+import com.grupix.offer.dto.OfferDtos.PriceCheckRequest;
+import com.grupix.offer.dto.OfferDtos.PriceCheckResponse;
 import com.grupix.offer.dto.OfferDtos.OfferRequest;
 import com.grupix.offer.dto.OfferDtos.OfferResponse;
 import com.grupix.shared.error.BusinessException;
+import java.math.BigDecimal;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -85,6 +91,12 @@ public class OfferService {
     public OfferResponse create(UUID tenantId, UUID userId, OfferRequest request) {
         Offer offer = new Offer(tenantId, userId);
         apply(tenantId, offer, request);
+        ProductSource source = ProductSource.of(request.sourceKey(), request.sourceUrl());
+        if (source != null) {
+            // Criada a partir da página da loja: o preço acabou de ser conferido.
+            offer.linkSource(source);
+            offer.checkedPrice(offer.getPromoPrice(), offer.getOriginalPrice(), Instant.now());
+        }
         repository.save(offer);
         audit.record(tenantId, userId, "OFFER_CREATED", "offer", offer.getId(), Map.of("title", offer.getTitle()));
         return OfferResponse.of(offer);
@@ -94,6 +106,10 @@ public class OfferService {
     public OfferResponse update(UUID tenantId, UUID userId, UUID id, OfferRequest request) {
         Offer offer = find(tenantId, id);
         apply(tenantId, offer, request);
+        ProductSource source = ProductSource.of(request.sourceKey(), request.sourceUrl());
+        if (source != null) {
+            offer.linkSource(source);
+        }
         audit.record(tenantId, userId, "OFFER_UPDATED", "offer", id, Map.of("title", offer.getTitle()));
         return OfferResponse.of(offer);
     }
@@ -105,6 +121,68 @@ public class OfferService {
         Offer copy = repository.save(source.duplicate(userId, title + " (cópia)"));
         audit.record(tenantId, userId, "OFFER_DUPLICATED", "offer", copy.getId(), Map.of("from", id.toString()));
         return OfferResponse.of(copy);
+    }
+
+    /** Ofertas vinculadas a um produto da loja (mais recentes primeiro). */
+    @Transactional(readOnly = true)
+    public List<OfferResponse> bySource(UUID tenantId, String key) {
+        if (key == null || key.isBlank()) {
+            return List.of();
+        }
+        return repository.findTop5ByTenantIdAndSourceKeyOrderByCreatedAtDesc(tenantId, key.strip()).stream()
+                .map(OfferResponse::of).toList();
+    }
+
+    /** Ofertas ativas com produto vinculado cujo preço não foi conferido nas últimas {@code hours} horas. */
+    @Transactional(readOnly = true)
+    public List<OfferResponse> dueForPriceCheck(UUID tenantId, int hours, int limit) {
+        Instant before = Instant.now().minus(Duration.ofHours(Math.clamp(hours, 0, 24 * 30)));
+        return repository.findDueForPriceCheck(tenantId, before, Limit.of(Math.clamp(limit, 1, 200))).stream()
+                .map(OfferResponse::of).toList();
+    }
+
+    /**
+     * Registra o preço conferido na loja. Produto indisponível desativa a oferta (sai das próximas
+     * execuções das campanhas); uma oferta inativa só volta a ficar ativa com {@code reactivate}.
+     */
+    @Transactional
+    public PriceCheckResponse checkPrice(UUID tenantId, UUID userId, UUID id, PriceCheckRequest r) {
+        Offer offer = find(tenantId, id);
+        ProductSource source = ProductSource.of(r.sourceKey(), r.sourceUrl());
+        if (source != null) {
+            offer.linkSource(source);
+        }
+        BigDecimal oldPromo = offer.getPromoPrice();
+        BigDecimal oldOriginal = offer.getOriginalPrice();
+        Instant now = Instant.now();
+        if (!r.isAvailable()) {
+            boolean deactivated = offer.getStatus() == OfferStatus.ACTIVE;
+            offer.markUnavailable(now);
+            if (deactivated) {
+                audit.record(tenantId, userId, "OFFER_UNAVAILABLE", "offer", id, Map.of("title", offer.getTitle()));
+            }
+            return new PriceCheckResponse(OfferResponse.of(offer), oldPromo, oldOriginal, false, deactivated);
+        }
+        if (r.promoPrice() == null) {
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "price-required", "Informe o preço atual.");
+        }
+        offer.checkedPrice(r.promoPrice(), r.originalPrice(), now);
+        if (r.reactivate()) {
+            offer.reactivate();
+        }
+        boolean changed = oldPromo.compareTo(offer.getPromoPrice()) != 0
+                || !java.util.Objects.equals(normalize(oldOriginal), normalize(offer.getOriginalPrice()));
+        if (changed) {
+            Map<String, Object> details = new java.util.LinkedHashMap<>();
+            details.put("from", oldPromo.toPlainString());
+            details.put("to", offer.getPromoPrice().toPlainString());
+            audit.record(tenantId, userId, "OFFER_PRICE_UPDATED", "offer", id, details);
+        }
+        return new PriceCheckResponse(OfferResponse.of(offer), oldPromo, oldOriginal, changed, false);
+    }
+
+    private static BigDecimal normalize(BigDecimal v) {
+        return v == null ? null : v.stripTrailingZeros();
     }
 
     /** A imagem, se não for usada por outra oferta, é apagada pela limpeza de arquivos sem uso. */
@@ -129,7 +207,7 @@ public class OfferService {
                 blankToNull(r.category()), r.imageId(), r.status() != null ? r.status() : OfferStatus.ACTIVE);
     }
 
-    /** Aceita apenas links http(s) absolutos. O GRUPIX nunca acessa o link (evita SSRF). */
+    /** Aceita apenas links http(s) absolutos. O Grupromo nunca acessa o link (evita SSRF). */
     static String validateUrl(String raw) {
         String url = raw.strip();
         try {

@@ -1,4 +1,4 @@
-# DEVELOPMENT — progresso do GRUPIX
+# DEVELOPMENT — progresso do Grupromo
 
 ## Roadmap
 
@@ -162,7 +162,7 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   `grupix-uploads`; limpeza de imagens sem uso a cada hora (`@Scheduled`, desligado nos testes).
 - **Ofertas:** preço obrigatório (o que o cliente paga) e "preço antes do desconto" opcional, exibido riscado só em promoções; cadastrar, editar, excluir, duplicar, pesquisar (título, cupom, categoria), filtrar por
   loja e situação; desconto calculado; loja detectada pelo domínio do link (editável); o link
-  é só validado (http/https com domínio), o GRUPIX nunca o acessa.
+  é só validado (http/https com domínio), o Grupromo nunca o acessa.
 - **Modelos de mensagem:** variáveis `{titulo} {descricao} {preco_original} {preco_promocional}
   {desconto} {cupom} {link} {marketplace} {categoria}`; linha com variável sem valor é omitida
   (oferta sem cupom não publica "Cupom: "); variável desconhecida é recusada ao salvar; renderização
@@ -189,9 +189,177 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
 - Importar dados automaticamente a partir do link do produto (exigiria acessar sites de terceiros).
 - Validade da oferta (data de expiração).
 
-## Próximas tarefas — Etapa 5
-- [ ] Campanhas: ofertas × grupos × números, modelo e texto ajustável, imediata/agendada/recorrente.
-- [ ] Publicações (uma por oferta × grupo) com PENDING/PROCESSING/SENT/FAILED/CANCELLED.
-- [ ] Fila no Redis + worker (D2/D3), retentativas com backoff, prevenção de duplicidade.
-- [ ] Limites anti-spam configuráveis; número alternativo só em falha técnica (nunca em restrição).
-- [ ] Envio pela Evolution (`sendMedia` com imagem em base64 / `sendText`); histórico.
+## Etapa 5 — Campanhas, agendamentos, worker e histórico 🟡 (falta o 1º envio real)
+
+### Entregue
+- **Migration `V6__campaigns_publications`:** `campaigns` (+ `campaign_offers`, `campaign_groups`,
+  `campaign_instances`), `publications` (uma por oferta × grupo × execução, com nomes copiados
+  para o histórico sobreviver a exclusões; único por campanha+execução+oferta+grupo) e
+  `publication_attempts` (cada tentativa, com o número usado).
+- **Campanhas:** ofertas × grupos × números; modelo + texto ajustável só para a campanha;
+  agendamento **agora**, **uma vez** (data/hora) ou **recorrente** (a cada 30 min a 1 semana, com
+  término opcional); janela de horário (pode atravessar a meia-noite; fuso de Brasília);
+  intervalo entre mensagens. Validação na criação: ofertas ativas, grupos ativos, cada grupo com
+  ao menos um número escolhido apto a publicar, números não restringidos, variáveis válidas,
+  texto dentro do limite do WhatsApp para cada oferta. Editar só antes da 1ª execução; pausar,
+  retomar, cancelar (cancela as pendentes); cancelar uma publicação isolada.
+- **Worker (D2/D3):** container `worker` (mesmo JAR, `GRUPIX_ROLE=worker`). Planejador (5 s) →
+  publicações no banco; enfileirador (3 s) → Redis Stream `grupix:publications`; consumidores
+  (2 threads virtuais) → reivindicação com compare-and-set no banco (PENDING→PROCESSING) →
+  envio fora de transação → resultado. Execução recorrente que encontra a anterior ainda em
+  andamento é pulada (não acumula); execuções perdidas com o servidor parado não são
+  recuperadas em sequência.
+- **Anti-spam (decidido com o cliente):** por número, intervalo mínimo de 45 s + até 50%
+  aleatório, 30/hora, 200/dia (Redis, valem para vários workers); mesma oferta no mesmo grupo
+  não repete em 12 h; um envio por vez por número. Configurável em `grupix.publishing.*`.
+- **Falhas:** erro técnico (5xx, sem resposta, 404/408/429/401) → nova tentativa em 1, 4, 16 min,
+  preferindo outro número apto do grupo; recusa (outros 4xx) → falha imediata; 4 tentativas no
+  máximo. **Número restringido → campanha pausada** com motivo visível e auditoria, sem trocar de
+  número; retomar é recusado enquanto a restrição continuar. Envio interrompido (worker caiu
+  durante o envio) → falha com orientação para conferir no grupo; **nunca reenviamos** (o
+  WhatsApp pode já ter recebido).
+- **Telas:** **Campanhas** (lista, filtros, assistente em 6 passos com prévia por oferta,
+  estimativa de duração e avisos de limites; detalhe com números e publicações), **Agendamentos**
+  (próximas execuções), **Histórico** (filtros por situação, campanha, número e período).
+
+### Validação executada
+- `mvn verify`: **70 testes OK** (+10): ponta a ponta com o worker passo a passo (texto
+  renderizado, espaçamento entre mensagens, conclusão da campanha, bloqueio de repetição em
+  12 h), validações (grupo inativo, grupo sem número apto, variável desconhecida, intervalo,
+  data no passado, recorrência < 30 min, oferta inativa, outra empresa), agendamento/edição/
+  pausa/retomada/cancelamento, nova tentativa com número alternativo, recusa 4xx, número
+  restringido pausa a campanha, envio interrompido, caminho real do agendador e fila Redis;
+  janela de horário e recorrência (unitários).
+- Frontend: `tsc -b` ✔, `eslint` ✔, **18 testes Vitest OK** (+2: assistente completo com grupo
+  bloqueado quando o número não pode publicar; estimativa), `vite build` ✔.
+- Stack Docker: `worker` saudável, consumidores ativos, V6 aplicada. Na subida, a stack revelou
+  dois defeitos que os testes não pegavam (transação do agendador e criação concorrente do
+  consumer group) — corrigidos e cobertos por teste.
+
+### Pendente para fechar a etapa
+- [x] Primeiro envio real ao grupo de teste "Teste Grupix🚀" (feito pelo cliente: imagem + legenda OK).
+
+### 5.1 — Links de grupos com rotação (pedido do cliente) 🟡 (falta teste real)
+- **Migration `V7__group_links`:** `group_links`; `whatsapp_groups` ganha `link_id`, `link_seq`,
+  `link_state` (PREPARED/CURRENT/FULL) e `invite_code`; `campaign_links`.
+- **Link público** `GET /g/{slug}` (sem login, sem cache) → 302 para `https://chat.whatsapp.com/{código}`
+  do grupo atual; conta acessos; link pausado/inexistente → página "grupo indisponível" (404).
+- **Rotação (decidido com o cliente: criar antes, trocar no limite):** padrão limite 1000, cria o
+  próximo em 950, troca em 990 (configurável; máx. 1024). Worker confere cada link a cada 30 s
+  (`findGroupInfos`). Nome: "Nome #02", "#03"…; o número da sequência só avança quando o grupo é
+  criado. Grupos novos: descrição, "só admins enviam", foto, ativos para publicação.
+- **Participante obrigatório:** o WhatsApp não cria grupo só com o criador; entram os outros
+  números conectados da empresa (viram admins e números alternativos) e/ou telefones extras.
+- **Primeiro grupo:** novo "Nome #01" ou um grupo existente em que o número é administrador.
+- **Campanhas (decidido: automático):** podem escolher links; cada execução publica em todos os
+  grupos da sequência que já receberam pessoas (o preparado, vazio, fica de fora).
+- Tela **Links de grupos** (menu): cartões com link copiável, ocupação do grupo atual, acessos,
+  erros e grupos da sequência; formulário de criação/edição.
+- **Ajustes pedidos pelo cliente (V8, V9):** participantes iniciais escolhidos um a um (nenhum
+  número entra sozinho) e opção de virar administrador (desligada por padrão); posição do número
+  no nome ("Nome #10" ou "#10 Nome") e número inicial da sequência (vale até o 1º grupo ser criado).
+- **Aplicar alterações aos grupos existentes (V12, pedido do cliente):** ao editar o link, nome e
+  numeração, descrição, foto e "só administradores" podem ser aplicados a toda a sequência; o worker
+  (`GroupSettingsApplier`) altera um grupo por link a cada 5 s, com até 5 tentativas. A Evolution não
+  permite apagar descrição ou foto, só trocar.
+- **Só administradores editam os dados (V13):** permissão separada de "só admins enviam"; ligada por padrão.
+- Testes: 74 backend, 23 frontend.
+
+### 5.2 — Extensão do Chrome (pedido do cliente) 🟡 (falta teste nas lojas reais)
+- **Pasta `extension/`** (Manifest V3, sem build): painel lateral que lê o produto aberto na Amazon,
+  Mercado Livre ou Shopee (título, preço, preço "de", imagem), cria a oferta e pode incluí-la numa
+  campanha. Instalação e uso em `extension/README.md`.
+- **Login (decidido com o cliente: e-mail e senha):** `POST /api/v1/extension/login` usa a mesma
+  checagem do painel (rate limit, auditoria `EXTENSION_LOGIN`) e devolve um token opaco `gpxe_…`
+  (hash em `extension_sessions`, V10; 30 dias deslizantes; máx. 5 por usuário). A extensão troca esse
+  token por access tokens de 15 min com `scp=extension`. Esses tokens só passam nas rotas de
+  `ExtensionScope`: ofertas, imagens, listar campanhas e incluir oferta. Não mexe no cookie do painel.
+  Senha trocada, redefinida ou usuário desativado desconecta as extensões.
+- **Incluir oferta em campanha em andamento (decidido: vale a partir da próxima execução):**
+  `POST /api/v1/campaigns/{id}/offers`. Só campanhas ativas ou pausadas com próxima execução e até 20
+  ofertas; o resumo ganhou `acceptsOffers`. Incluir de novo não duplica.
+- **Afiliado (decidido: automático + colar):** Amazon com a tag do associado; Shopee com o ID de
+  afiliado (link longo `an_redir`); Mercado Livre pela barra de afiliados do anúncio (código
+  adaptado do ComparaCel); sempre dá para colar.
+- **Imagem:** baixada pela extensão (CDNs das lojas), convertida para JPEG (máx. 1600 px) e enviada
+  por `POST /api/v1/media`; o servidor continua sem acessar URLs externas.
+- **CORS:** `CORS_EXTENSION_ORIGINS` (padrão `chrome-extension://*`; em produção, fixar o ID).
+- Painel: **Configurações → Extensão do navegador** lista e desconecta navegadores.
+- Testes: 78 backend, 25 frontend, 12 da extensão (`node --test extension/tests/*.test.mjs`).
+
+### 5.3 — Atualização de preços (pedido do cliente) 🟡 (falta teste nas lojas reais)
+- **V11:** a oferta guarda o produto de origem (`source_key`, por exemplo `AMAZON:B0…`,
+  `MERCADO_LIVRE:MLB…`, `SHOPEE:loja:item`, e `source_url`, a página sem afiliado, validada por
+  domínio) e `price_checked_at`. O servidor só guarda a página, nunca a acessa.
+- **API:** `GET /offers/by-source`, `GET /offers/price-check` (ativas, ligadas, não conferidas há N h)
+  e `POST /offers/{id}/price`. O preço "de" menor ou igual ao atual é descartado; `available=false`
+  desativa a oferta, que só volta com `reactivate`. Auditoria `OFFER_PRICE_UPDATED` / `OFFER_UNAVAILABLE`.
+- **Extensão 1.1:**
+  - Ao abrir um produto que já é oferta, mostra o preço no Grupromo e na loja, com **Atualizar preço**
+    ou **Desativar (esgotada)**.
+  - Uma oferta manual com o mesmo título pode ser ligada ao produto.
+  - **Atualizar preços** (página `batch/`): abre cada produto numa aba em segundo plano, com
+    intervalo, e para em captcha.
+  - Conferência automática diária via `chrome.alarms`, com o Chrome aberto.
+  - Só desativa quando a página mostra aviso explícito de esgotado.
+- **Painel:** "Preço conferido há X" na lista de ofertas (laranja depois de 24 h). No detalhe da
+  campanha, aviso de ofertas com preço desatualizado.
+- Testes: 80 backend, 27 frontend, 15 da extensão.
+
+### 5.3 — Formato das imagens (V14, pedido do cliente)
+- **Configurações → Imagens** (por empresa; só o administrador altera): quadrada com fundo branco
+  (padrão), quadrada cortada ou original. O WhatsApp corta no balão as imagens muito altas.
+- Aplicado pelo worker na hora do envio (`ImageProcessor.format`, JPEG de até 1600 px): vale também
+  para ofertas antigas, e a imagem guardada não muda. As prévias do painel mostram o formato.
+
+### 6 (parcial) — Relatórios
+- `GET /api/v1/reports/publications`, agregado no banco (`ReportService`). A data é a do envio; nas que não
+  saíram, o horário previsto (`due_at`). Dias e horas em Brasília; período de até 366 dias.
+- Taxa de sucesso = enviadas ÷ (enviadas + falhas); canceladas não são tentativas de envio.
+- Tela carregada sob demanda (`recharts`); acima de 92 dias o gráfico agrupa por semana.
+
+### Fora do escopo por enquanto
+- Extensão: importar em lote a partir de páginas de busca; publicar na Chrome Web Store.
+- Limites por plano (Etapa 6 substitui os limites globais).
+- Reordenar prioridade de números por grupo pela tela (hoje: ordem de entrada no grupo).
+
+## Marca: Grupromo (antes GRUPIX)
+- Nome, logotipo e cores (azul `#2563EB` / `#1E3A8A` / `#60A5FA`) trocados em 19/12/2026; tokens em `frontend/src/app/theme.ts`.
+- Identificadores internos continuam `grupix` de propósito: pacotes Java, banco, volumes, projeto do Compose, cookie
+  `grupix_rt`, variáveis `GRUPIX_*`, header do webhook e fila do Redis. Renomear exige migrar dados e derruba sessões.
+
+## Campanhas em rodadas (19/12/2026)
+- Campanha recorrente = fila sem limite de ofertas. Cada rodada publica até `offersPerRun`, incluindo a cota de
+  fixadas (`pinnedPerRun`, em rodízio, a cada `pinnedEveryRuns` rodadas); o resto vem da fila: primeiro
+  as que nunca saíram nesta campanha, depois as publicadas há mais tempo (nunca antes do `repeat-guard`, 12 h por grupo).
+- A espera (`repeatEveryMinutes`) conta do **fim** da rodada (`CampaignStateService.publicationFinished`).
+- Fila em dia e sem fixadas: a rodada não acontece (nada é cancelado) e é conferida de novo após a espera.
+- Fixadas ignoram as 12 h; os limites por número (intervalo, 30/h, 200/dia) valem para tudo.
+- Campanhas únicas continuam publicando todas as ofertas de uma vez.
+- **Sortido** (`mixOffers`, padrão ligado): `OfferMixer` afasta produtos parecidos (palavras do título, com sinônimos) das
+  últimas 4 ofertas, inclusive entre rodadas, e distribui as lojas na proporção da fila. Sem aleatoriedade.
+- **Ordem de envio**: em cada grupo, só a primeira publicação pendente da rodada vai para a fila; a seguinte espera ela
+  terminar. `RoundSelector` escolhe a rodada e também alimenta `upcomingOfferIds` (próximos envios na tela).
+
+## Capacidade e contingência dos números (19/12/2026)
+- **Distribuição:** `PublicationProcessor` usa, entre os números da campanha conectados e autorizados no grupo, o que menos
+  enviou hoje e está livre; se um atinge o limite ou cai, outro assume. Antes, só o de maior prioridade enviava.
+  Número **restringido** continua pausando a campanha, sem troca automática.
+- **`CapacityService`** (`GET /reports/capacity`, painel na tela WhatsApp): dia mais cheio dos últimos 7 (hoje incluso) ÷ 80%
+  do limite diário = números necessários; recomendado = necessários + 1 de reserva. Só conta como apto o número
+  conectado, em campanha ativa e que pode publicar em algum grupo ativo.
+- Grupos "sem reserva" = só um número apto consegue publicar; "sem número" = nenhum.
+- **Administrador automático (V20, pedido do cliente):** `AdminPromoter` (worker, 20 s) promove os números das campanhas
+  ativas ou pausadas (não rascunhos) que são participantes comuns nos grupos delas (diretos ou de links). Quem promove é outro número conectado da
+  empresa que já é admin. Tentativas em 1, 4, 16, 64 min… e depois diárias; salvar a campanha recomeça. Nas 5 primeiras, publicações
+  em grupo só de admins esperam.
+- **Entrada automática nos grupos (V21, pedido do cliente):** `CampaignGroupKeeper` (worker) consulta os participantes de cada
+  grupo em campanha ativa ou pausada a cada 15 min (e logo após salvar a campanha), corrige papel/situação dos números da empresa
+  e adiciona os da campanha que faltam, um por administrador a cada rodada. Com 403/408 (privacidade, saiu há pouco) o número
+  entra pelo convite. Mesmo espaçamento de tentativas (`group_join_attempts`). Se algum participante vier só com LID, não
+  adiciona nem marca saída. A etapa Números avisa quem está fora e quem precisa ser adicionado à mão.
+
+## Visão geral (19/12/2026)
+- Painel do dia: pendências (`attention.ts`), enviadas hoje, campanhas, grupos e números; gráfico de 7 dias (dos Relatórios,
+  carregado sob demanda), próximos envios, últimas ofertas enviadas e uso dos números. Sem endpoint novo.
+- O detalhe da situação da plataforma aparece só para usuários sem empresa; os demais veem o indicador no topo.

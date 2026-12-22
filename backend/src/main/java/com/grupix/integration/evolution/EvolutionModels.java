@@ -1,6 +1,6 @@
 package com.grupix.integration.evolution;
 
-/** Modelos de resposta da Evolution API já traduzidos para o vocabulário do GRUPIX. */
+/** Modelos de resposta da Evolution API já traduzidos para o vocabulário do Grupromo. */
 public final class EvolutionModels {
 
     private EvolutionModels() {
@@ -72,6 +72,14 @@ public final class EvolutionModels {
             }
             return adminsByPhone.getOrDefault(phone, GroupRole.MEMBER);
         }
+    }
+
+    /**
+     * Participantes de um grupo no momento da consulta.
+     *
+     * @param complete falso se algum participante veio sem telefone (só LID): quem não aparece pode estar no grupo
+     */
+    public record GroupMembers(java.util.Map<String, GroupRole> rolesByPhone, boolean complete, int size) {
     }
 
     /** Extrai o número de telefone de um JID do WhatsApp. */

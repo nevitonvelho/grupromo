@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Grupromo — Atualizar preços</title>
+  <link rel="icon" href="../assets/symbol.svg">
+  <link rel="stylesheet" href="../panel/panel.css">
+  <link rel="stylesheet" href="batch.css">
+  <script type="module" src="batch.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="../assets/symbol.svg" alt="" width="24" height="24">
+    <strong>GRUPROMO</strong>
+    <span class="muted">Atualizar preços das ofertas</span>
+  </header>
+
+  <div class="wrap">
+    <section class="card">
+      <p class="muted">
+        A extensão abre a página de cada produto numa aba em segundo plano, lê o preço e atualiza a oferta no Grupromo.
+        Entram só as ofertas ativas que foram criadas ou ligadas a um produto pela extensão. Deixe esta aba aberta
+        até terminar.
+      </p>
+      <div class="row">
+        <label>Conferir ofertas com preço de mais de
+          <select id="hours">
+            <option value="0">qualquer idade (todas)</option>
+            <option value="6">6 horas</option>
+            <option value="12">12 horas</option>
+            <option value="24" selected>24 horas</option>
+            <option value="48">2 dias</option>
+          </select>
+        </label>
+        <label>No máximo <input id="limit" type="number" min="1" max="200" value="50"> ofertas</label>
+        <label>Intervalo entre produtos <input id="interval" type="number" min="3" max="120" value="8"> s</label>
+      </div>
+      <label class="check"><input id="deactivate" type="checkbox" checked> Desativar ofertas cujo produto aparecer como esgotado</label>
+      <div class="row">
+        <button id="start" class="primary">Iniciar</button>
+        <button id="stop" hidden>Parar</button>
+      </div>
+      <p id="status" role="status"></p>
+      <p id="error" class="error" role="alert"></p>
+    </section>
+
+    <section class="card">
+      <h2>Conferência automática</h2>
+      <p class="muted small">Roda todo dia no horário escolhido com as opções acima. O Chrome precisa estar aberto e a
+        extensão conectada; a aba abre sozinha e fecha ao terminar.</p>
+      <div class="row">
+        <label class="check"><input id="auto" type="checkbox"> Conferir todo dia às</label>
+        <input id="auto-time" type="time" value="08:00" style="width: 130px">
+        <button id="save-auto" type="button">Salvar</button>
+      </div>
+      <p id="auto-status" class="muted small"></p>
+    </section>
+
+    <section class="card" id="results" hidden>
+      <h2 id="summary">Resultado</h2>
+      <table>
+        <thead><tr><th>Oferta</th><th>Antes</th><th>Agora</th><th>Resultado</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </div>
+</body>
+</html>

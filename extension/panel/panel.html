@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grupromo</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="../assets/symbol.svg" alt="" width="24" height="24">
+    <strong>GRUPROMO</strong>
+    <span id="who" class="muted"></span>
+    <button id="logout" class="link" hidden>Sair</button>
+  </header>
+
+  <!-- Entrar -->
+  <section id="login-view" class="card" hidden>
+    <h2>Entrar no Grupromo</h2>
+    <p class="muted">Use o mesmo e-mail e senha do painel. A senha não fica guardada na extensão.</p>
+    <form id="login-form">
+      <label>E-mail <input id="email" type="email" autocomplete="username" required></label>
+      <label>Senha <input id="password" type="password" autocomplete="current-password" required></label>
+      <details id="server-box">
+        <summary>Endereço do Grupromo</summary>
+        <input id="server" type="url" placeholder="https://app.grupromo.com.br">
+      </details>
+      <button id="login-btn" class="primary" type="submit">Entrar</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Oferta -->
+  <main id="main-view" hidden>
+    <section class="card">
+      <div class="row between">
+        <h2 id="store-title">Produto da aba aberta</h2>
+        <button id="recollect" class="link">Ler de novo</button>
+      </div>
+      <p id="collect-status" class="muted" role="status">Abra um produto da Amazon, Mercado Livre ou Shopee.</p>
+      <div id="existing" class="notice" hidden></div>
+      <p id="existing-result" class="ok" role="status" hidden></p>
+
+      <form id="offer-form" hidden>
+        <div class="product">
+          <img id="image" alt="Imagem do produto">
+          <label class="check"><input id="use-image" type="checkbox" checked> Enviar esta imagem</label>
+        </div>
+
+        <label>Título <textarea id="title" rows="3" maxlength="160" required></textarea></label>
+        <div class="row">
+          <label>Preço (por) R$ <input id="price" inputmode="decimal" required></label>
+          <label>Preço antes (de) R$ <input id="original" inputmode="decimal" placeholder="opcional"></label>
+        </div>
+        <p id="discount" class="badge" hidden></p>
+        <div class="row">
+          <label>Cupom <input id="coupon" maxlength="60" placeholder="opcional"></label>
+          <label>Categoria <input id="category" maxlength="60" list="categories" placeholder="opcional"></label>
+        </div>
+        <datalist id="categories"></datalist>
+
+        <label>Link de afiliado
+          <input id="link" type="url" maxlength="2048" required placeholder="Cole o seu link de afiliado">
+        </label>
+        <div class="row between">
+          <p id="link-status" class="muted small"></p>
+          <button id="gen-link" type="button" class="link" hidden>Gerar link de afiliado</button>
+        </div>
+
+        <label>Campanha
+          <select id="campaign">
+            <option value="">Não incluir em campanha agora</option>
+          </select>
+        </label>
+        <p id="campaign-hint" class="muted small"></p>
+
+        <button id="submit" class="primary" type="submit">Criar oferta</button>
+        <p id="submit-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="done" class="card success" hidden>
+      <h2>Pronto!</h2>
+      <p id="done-text"></p>
+      <div class="row">
+        <a id="open-offers" href="#" target="_blank" rel="noopener">Ver ofertas no painel</a>
+        <a id="open-campaign" href="#" target="_blank" rel="noopener" hidden>Ver campanhas</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row between">
+        <h2>Preços das ofertas</h2>
+        <button id="open-batch" type="button">Atualizar preços</button>
+      </div>
+      <p id="last-run" class="muted small">Confere na loja o preço das ofertas criadas pela extensão e atualiza o Grupromo.</p>
+    </section>
+
+    <details id="settings" class="card">
+      <summary>Ajustes de afiliado</summary>
+      <p class="muted small">Usados para gerar os links automaticamente. Ficam salvos só neste navegador.</p>
+      <label>Tag de associado da Amazon <input id="amazon-tag" placeholder="ex.: meusite-20"></label>
+      <label>ID de afiliado da Shopee <input id="shopee-id" inputmode="numeric" placeholder="ex.: 18312345678"></label>
+      <p class="muted small">Mercado Livre: entre na sua conta de afiliado no site; o link meli.la é gerado pela barra de afiliados do próprio anúncio.</p>
+      <button id="save-settings" type="button">Salvar ajustes</button>
+      <span id="settings-status" class="muted small"></span>
+    </details>
+  </main>
+</body>
+</html>

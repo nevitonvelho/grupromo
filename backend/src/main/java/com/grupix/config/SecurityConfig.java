@@ -1,5 +1,6 @@
 package com.grupix.config;
 
+import com.grupix.security.ExtensionScope;
 import com.grupix.shared.web.ProblemDetailsAuthenticationEntryPoint;
 import com.grupix.security.SecurityProperties;
 import java.util.List;
@@ -35,12 +36,14 @@ public class SecurityConfig {
     private static final String[] PUBLIC_GET = {
         "/actuator/health", "/actuator/health/**", "/actuator/info",
         "/api/v1/system/status",
+        "/g/*",
         "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**"
     };
 
     private static final String[] PUBLIC_POST = {
         "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
         "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
+        "/api/v1/extension/login", "/api/v1/extension/token", "/api/v1/extension/logout",
         "/webhooks/evolution/**"
     };
 
@@ -71,7 +74,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                 .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
-                .anyRequest().authenticated());
+                .anyRequest().access(new ExtensionScope()));
         return http.build();
     }
 
@@ -84,6 +87,8 @@ public class SecurityConfig {
     CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(properties.allowedOrigins());
+        // Extensão do navegador (chrome-extension://<id>); a autenticação é por Bearer, sem cookies.
+        config.setAllowedOriginPatterns(properties.extensionOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id"));
         config.setExposedHeaders(List.of("X-Request-Id"));

@@ -14,6 +14,17 @@ public interface OfferRepository extends JpaRepository<Offer, UUID>, JpaSpecific
 
     long countByTenantId(UUID tenantId);
 
+    List<Offer> findTop5ByTenantIdAndSourceKeyOrderByCreatedAtDesc(UUID tenantId, String sourceKey);
+
+    @Query("""
+            select o from Offer o
+             where o.tenantId = :tenantId and o.status = com.grupix.offer.OfferStatus.ACTIVE
+               and o.sourceUrl is not null
+               and (o.priceCheckedAt is null or o.priceCheckedAt < :before)
+             order by o.priceCheckedAt asc nulls first, o.createdAt asc""")
+    List<Offer> findDueForPriceCheck(@Param("tenantId") UUID tenantId, @Param("before") java.time.Instant before,
+                                     org.springframework.data.domain.Limit limit);
+
     @Query("""
             select distinct o.category from Offer o
              where o.tenantId = :tenantId and o.category is not null

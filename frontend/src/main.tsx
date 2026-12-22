@@ -4,6 +4,8 @@ import { RouterProvider } from 'react-router-dom';
 import { AppProviders } from '@/app/providers';
 import { router } from '@/app/router';
 import { SessionBootstrap } from '@/features/auth/components/SessionGate';
+import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/sora/wght.css';
 import './styles.css';
 
 const root = document.getElementById('root');

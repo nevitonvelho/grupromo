@@ -30,14 +30,17 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokens;
     private final AuditService audit;
+    private final com.grupix.extension.ExtensionSessionRepository extensionSessions;
 
     public UserService(UserRepository users, TenantRepository tenants, PasswordEncoder passwordEncoder,
-                       RefreshTokenService refreshTokens, AuditService audit) {
+                       RefreshTokenService refreshTokens, AuditService audit,
+                       com.grupix.extension.ExtensionSessionRepository extensionSessions) {
         this.users = users;
         this.tenants = tenants;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokens = refreshTokens;
         this.audit = audit;
+        this.extensionSessions = extensionSessions;
     }
 
     @Transactional(readOnly = true)
@@ -91,6 +94,7 @@ public class UserService {
         user.setStatus(request.status());
         if (request.status() == UserStatus.DISABLED) {
             refreshTokens.revokeAllForUser(user.getId(), null);
+            extensionSessions.revokeAllForUser(user.getId(), java.time.Instant.now());
         }
         audit.record(tenantId, auth.userId(), "USER_UPDATED", "user", user.getId(),
                 Map.of("role", request.role().name(), "status", request.status().name()));

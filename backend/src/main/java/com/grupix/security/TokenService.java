@@ -26,7 +26,14 @@ public class TokenService {
         this.properties = properties;
     }
 
+    /** Escopo dos tokens da extensão do navegador: só as rotas de {@code ExtensionScope}. */
+    public static final String SCOPE_EXTENSION = "extension";
+
     public AccessToken issueAccessToken(User user) {
+        return issueAccessToken(user, null);
+    }
+
+    public AccessToken issueAccessToken(User user, String scope) {
         Instant now = Instant.now(clock);
         Instant expiresAt = now.plus(properties.accessTokenTtl());
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
@@ -35,6 +42,9 @@ public class TokenService {
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .claim(JwtConfig.CLAIM_ROLE, user.getRole().name());
+        if (scope != null) {
+            claims.claim(JwtConfig.CLAIM_SCOPE, scope);
+        }
         if (user.getTenantId() != null) {
             claims.claim(JwtConfig.CLAIM_TENANT, user.getTenantId().toString());
         }

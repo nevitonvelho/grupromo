@@ -80,8 +80,8 @@ export function TemplateEditorModal({ template, onClose }: Props) {
           <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Prévia com uma oferta de exemplo</Typography.Text>
           <MessagePreview preview={preview.data} loading={preview.isFetching}
             error={preview.isError ? errorMessage(preview.error) : undefined}
-            image={<div style={{ height: 140, background: 'linear-gradient(135deg,#DCFCE7,#BBF7D0)', display: 'flex',
-              alignItems: 'center', justifyContent: 'center', color: '#15803D', fontSize: 13 }}>Imagem da oferta</div>} />
+            image={<div style={{ height: 140, background: 'linear-gradient(135deg,#DBEAFE,#BFDBFE)', display: 'flex',
+              alignItems: 'center', justifyContent: 'center', color: '#1E3A8A', fontSize: 13 }}>Imagem da oferta</div>} />
         </Col>
       </Row>
     </Modal>

@@ -65,6 +65,64 @@ class EvolutionApiClientTest {
     }
 
     @Test
+    void membersInviteSendsBothPermissions() {
+        server.expect(requestTo(BASE + "/baileys/sendNode/gx-abc"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.stanza.attrs.to").value("1@g.us"))
+            .andExpect(jsonPath("$.stanza.attrs.xmlns").value("w:g2"))
+            .andExpect(jsonPath("$.stanza.content[0].tag").value("member_add_mode"))
+            .andExpect(jsonPath("$.stanza.content[0].content").value("all_member_add"))
+            .andRespond(withSuccess());
+        server.expect(requestTo(BASE + "/baileys/sendNode/gx-abc"))
+            .andExpect(jsonPath("$.stanza.attrs.xmlns").value("w:mex"))
+            // sem "@" no texto: o Baileys o codificaria como JID
+            .andExpect(jsonPath("$.stanza.content[0].content").value(
+                "{\"variables\":{\"group_id\":\"1\\u0040g.us\",\"update\":{\"member_link_mode\":\"ALL_MEMBER_LINK\"}}}"))
+            .andRespond(withSuccess());
+        client.setGroupMembersInvite("gx-abc", "1@g.us", true);
+        server.verify();
+    }
+
+    @Test
+    void promoteFailsWhenWhatsAppRefusesTheParticipant() {
+        String url = BASE + "/group/updateParticipant/gx-abc?groupJid=1@g.us";
+        server.expect(requestTo(url)).andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.action").value("promote"))
+            .andExpect(jsonPath("$.participants[0]").value("5511922220000"))
+            .andRespond(withSuccess("{\"updateParticipants\":[{\"status\":\"200\"}]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url))
+            .andRespond(withSuccess("{\"updateParticipants\":[{\"status\":\"403\"}]}", MediaType.APPLICATION_JSON));
+        client.promoteToAdmin("gx-abc", "1@g.us", "5511922220000");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.promoteToAdmin("gx-abc", "1@g.us", "5511922220000"))
+            .isInstanceOf(EvolutionException.class);
+        server.verify();
+    }
+
+    @Test
+    void addsParticipantAcceptsInviteAndReadsMembers() {
+        server.expect(requestTo(BASE + "/group/updateParticipant/gx-abc?groupJid=1@g.us"))
+            .andExpect(jsonPath("$.action").value("add"))
+            .andRespond(withSuccess("{\"updateParticipants\":[{\"status\":\"403\"}]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/group/acceptInviteCode/gx-def?inviteCode=ABC")).andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("{\"accepted\":true}", MediaType.APPLICATION_JSON));
+        String url = BASE + "/group/findGroupInfos/gx-abc?groupJid=1@g.us";
+        server.expect(requestTo(url)).andRespond(withSuccess("""
+            {"id":"1@g.us","participants":[{"id":"9@lid","phoneNumber":"5511911110000@s.whatsapp.net","admin":"superadmin"},
+             {"id":"5511922220000@s.whatsapp.net","admin":null}]}""", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            "{\"id\":\"1@g.us\",\"participants\":[{\"id\":\"9@lid\"}]}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.addParticipant("gx-abc", "1@g.us", "5511922220000")).isEqualTo(403);
+        client.acceptInvite("gx-def", "ABC");
+        var members = client.groupMembers("gx-abc", "1@g.us");
+        assertThat(members.complete()).isTrue();
+        assertThat(members.rolesByPhone()).containsEntry("5511911110000", EvolutionModels.GroupRole.SUPERADMIN)
+            .containsEntry("5511922220000", EvolutionModels.GroupRole.MEMBER);
+        assertThat(client.groupMembers("gx-abc", "1@g.us").complete()).isFalse();
+        server.verify();
+    }
+
+    @Test
     void connectReturnsQrCode() {
         server.expect(requestTo(BASE + "/instance/connect/gx-abc"))
             .andRespond(withSuccess("{\"pairingCode\":null,\"code\":\"2@x\",\"base64\":\"data:image/png;base64,QQ==\",\"count\":1}",

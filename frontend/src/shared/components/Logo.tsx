@@ -1,23 +1,31 @@
 import { brand } from '@/app/theme';
 
-export function Logo({ compact = false }: { compact?: boolean }) {
+/** Símbolo oficial (G-balão), na malha 64×64 do manual da marca. Não redesenhar nem mudar as proporções. */
+export function BrandSymbol({ size = 28 }: { size?: number }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }} aria-label="GRUPIX">
-      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill={brand.primary} />
-        <path
-          d="M21.5 11.2A7 7 0 1 0 23 16h-6.5"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="23" cy="9" r="2" fill={brand.accent} stroke="#fff" strokeWidth="1" />
-      </svg>
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path
+        d="M38 12H26A14 14 0 0 0 12 26V52H38A14 14 0 0 0 52 38V32H36"
+        stroke={brand.primary}
+        strokeWidth="10"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="47" y="7" width="10" height="10" rx="3" fill={brand.accent} />
+    </svg>
+  );
+}
+
+/** Logotipo: horizontal (padrão), vertical centralizado ou só o símbolo ({@code compact}). */
+export function Logo({ compact = false, vertical = false }: { compact?: boolean; vertical?: boolean }) {
+  return (
+    <span role="img" aria-label="GRUPROMO" style={{ display: 'inline-flex', alignItems: 'center',
+      flexDirection: vertical ? 'column' : 'row', gap: vertical ? 8 : 7 }}>
+      <BrandSymbol size={vertical ? 60 : 28} />
       {!compact && (
-        <span style={{ fontWeight: 700, fontSize: 18, letterSpacing: 0.5, color: brand.primaryDark }}>
-          GRUPIX
+        <span style={{ fontFamily: brand.fontTitle, fontWeight: 700, fontSize: vertical ? 24 : 21, lineHeight: 1,
+          letterSpacing: '-0.02em', color: brand.text }}>
+          GRUPROMO
         </span>
       )}
     </span>

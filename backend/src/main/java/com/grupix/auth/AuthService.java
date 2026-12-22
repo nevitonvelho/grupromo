@@ -9,6 +9,7 @@ import com.grupix.security.TokenService.AccessToken;
 import com.grupix.shared.crypto.Tokens;
 import com.grupix.shared.error.BusinessException;
 import com.grupix.shared.mail.MailService;
+import com.grupix.extension.ExtensionSessionRepository;
 import com.grupix.shared.ratelimit.RateLimiter;
 import com.grupix.tenant.Tenant;
 import com.grupix.tenant.TenantRepository;
@@ -44,6 +45,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokens;
     private final PasswordResetTokenRepository resetTokens;
     private final RateLimiter rateLimiter;
+    private final ExtensionSessionRepository extensionSessions;
     private final MailService mailService;
     private final AuditService audit;
     private final String publicUrl;
@@ -52,7 +54,8 @@ public class AuthService {
 
     public AuthService(UserRepository users, TenantRepository tenants, PasswordEncoder passwordEncoder,
                        TokenService tokenService, RefreshTokenService refreshTokens,
-                       PasswordResetTokenRepository resetTokens, RateLimiter rateLimiter, MailService mailService,
+                       PasswordResetTokenRepository resetTokens, RateLimiter rateLimiter,
+                       ExtensionSessionRepository extensionSessions, MailService mailService,
                        AuditService audit, @Value("${grupix.app.public-url}") String publicUrl) {
         this.users = users;
         this.tenants = tenants;
@@ -61,6 +64,7 @@ public class AuthService {
         this.refreshTokens = refreshTokens;
         this.resetTokens = resetTokens;
         this.rateLimiter = rateLimiter;
+        this.extensionSessions = extensionSessions;
         this.mailService = mailService;
         this.audit = audit;
         this.publicUrl = publicUrl.replaceAll("/+$", "");
@@ -87,6 +91,20 @@ public class AuthService {
 
     @Transactional
     public Session login(LoginRequest request, String ip) {
+        SignIn signIn = authenticate(request, ip, "LOGIN");
+        return openSession(signIn.user(), signIn.tenant());
+    }
+
+    /** Usuário e empresa de um login bem-sucedido. */
+    public record SignIn(User user, Tenant tenant) {
+    }
+
+    /**
+     * Confere e-mail e senha com os mesmos limites e auditoria do login do painel, sem abrir sessão.
+     * Usado também pela extensão do navegador.
+     */
+    @Transactional
+    public SignIn authenticate(LoginRequest request, String ip, String auditAction) {
         String email = User.normalizeEmail(request.email());
         rateLimiter.check("login-ip", ip, 20, Duration.ofMinutes(5));
         rateLimiter.check("login-email", email, 8, Duration.ofMinutes(15));
@@ -102,8 +120,8 @@ public class AuthService {
         }
         Tenant tenant = assertCanSignIn(user);
         user.setLastLoginAt(Instant.now(clock));
-        audit.record(user.getTenantId(), user.getId(), "LOGIN", "user", user.getId(), null, ip);
-        return openSession(user, tenant);
+        audit.record(user.getTenantId(), user.getId(), auditAction, "user", user.getId(), null, ip);
+        return new SignIn(user, tenant);
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
@@ -139,10 +157,10 @@ public class AuthService {
             String raw = Tokens.random();
             resetTokens.save(new PasswordResetToken(user.getId(), Tokens.sha256Hex(raw), now.plus(RESET_TOKEN_TTL)));
             audit.record(user.getTenantId(), user.getId(), "PASSWORD_RESET_REQUESTED", "user", user.getId(), null, ip);
-            mailService.send(user.getEmail(), "Redefinição de senha — GRUPIX", """
+            mailService.send(user.getEmail(), "Redefinição de senha — Grupromo", """
                     Olá, %s.
 
-                    Recebemos um pedido para redefinir a senha da sua conta no GRUPIX.
+                    Recebemos um pedido para redefinir a senha da sua conta no Grupromo.
                     Para criar uma nova senha, acesse o link abaixo (válido por 1 hora):
 
                     %s/redefinir-senha?token=%s
@@ -164,6 +182,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         token.markUsed(now);
         refreshTokens.revokeAllForUser(user.getId(), null);
+        extensionSessions.revokeAllForUser(user.getId(), now);
         audit.record(user.getTenantId(), user.getId(), "PASSWORD_RESET", "user", user.getId(), null, ip);
     }
 
@@ -178,6 +197,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         UUID keep = refreshTokens.familyOf(currentRefreshToken).orElse(null);
         refreshTokens.revokeAllForUser(user.getId(), keep);
+        extensionSessions.revokeAllForUser(user.getId(), Instant.now(clock));
         audit.record(user.getTenantId(), user.getId(), "PASSWORD_CHANGED", "user", user.getId(), Map.of());
     }
 
@@ -186,7 +206,8 @@ public class AuthService {
                 MeResponse.of(user, tenant));
     }
 
-    private Tenant assertCanSignIn(User user) {
+    /** Lança 403 se o usuário ou a empresa estiverem desativados. */
+    public Tenant assertCanSignIn(User user) {
         if (!user.isActive()) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "user-disabled",
                     "Seu acesso foi desativado. Fale com o administrador da sua conta.");

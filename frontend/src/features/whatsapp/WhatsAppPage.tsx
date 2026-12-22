@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/shared/components/PageHeader';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import { useInstanceMutation, useInstances, whatsappApi, whatsappKeys, type WhatsAppInstance } from './api/whatsappApi';
+import { useCapacity } from './api/capacityApi';
+import { CapacityCard } from './components/CapacityCard';
 import { ConnectModal } from './components/ConnectModal';
 import { InstanceCard } from './components/InstanceCard';
 import { NameModal } from './components/NameModal';
@@ -13,6 +15,7 @@ export function WhatsAppPage() {
   const { message, modal } = App.useApp();
   const client = useQueryClient();
   const instances = useInstances();
+  const capacity = useCapacity();
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<WhatsAppInstance | null>(null);
   const [connecting, setConnecting] = useState<WhatsAppInstance | null>(null);
@@ -52,7 +55,7 @@ export function WhatsAppPage() {
         actions={
           <>
             <Button icon={<ReloadOutlined />} onClick={() => void client.invalidateQueries({ queryKey: whatsappKeys.all })}
-              loading={instances.isFetching} aria-label="Atualizar lista" style={{ marginRight: 8 }} />
+              loading={instances.isFetching} aria-label="Atualizar lista" />
             {list.length > 0 && (
               <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>
                 Adicionar número
@@ -78,7 +81,7 @@ export function WhatsAppPage() {
       {instances.isSuccess && list.length === 0 && (
         <Card>
           <Empty
-            image={<WhatsAppOutlined style={{ fontSize: 56, color: '#16A34A' }} />}
+            image={<WhatsAppOutlined style={{ fontSize: 56, color: '#2563EB' }} />}
             styles={{ image: { height: 64 } }}
             description={
               <>
@@ -100,11 +103,13 @@ export function WhatsAppPage() {
         <>
           <Alert type="info" showIcon closable style={{ marginBottom: 16 }}
             message="Use números que você administra e publique apenas em grupos onde tem autorização. Envios em excesso podem levar o WhatsApp a restringir o número." />
+          <CapacityCard />
           <Row gutter={[16, 16]}>
             {list.map((instance) => (
               <Col key={instance.id} xs={24} md={12} xl={8}>
                 <InstanceCard
                   instance={instance}
+                  usage={capacity.data?.numbers.find((n) => n.id === instance.id)}
                   busy={busyId === instance.id}
                   onConnect={() => setConnecting(instance)}
                   onDisconnect={() => void runOn(instance.id, () => disconnect.mutateAsync(instance.id), 'Número desconectado')}
@@ -112,7 +117,7 @@ export function WhatsAppPage() {
                   onDelete={() =>
                     modal.confirm({
                       title: `Excluir “${instance.name}”?`,
-                      content: 'A conexão com o WhatsApp será encerrada e o número removido do GRUPIX.',
+                      content: 'A conexão com o WhatsApp será encerrada e o número removido do Grupromo.',
                       okText: 'Excluir',
                       okButtonProps: { danger: true },
                       cancelText: 'Cancelar',

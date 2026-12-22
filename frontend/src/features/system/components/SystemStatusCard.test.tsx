@@ -18,7 +18,7 @@ describe('SystemStatusCard', () => {
   it('mostra cada componente com seu status e alerta de degradação', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue({
       data: {
-        application: 'GRUPIX',
+        application: 'Grupromo',
         version: '0.1.0',
         status: 'DEGRADED',
         components: { database: 'UP', redis: 'UP', evolution: 'DOWN' },

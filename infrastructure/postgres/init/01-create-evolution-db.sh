@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cria um banco e um usuário dedicados para a Evolution API, isolados do banco do GRUPIX.
+# Cria um banco e um usuário dedicados para a Evolution API, isolados do banco do Grupromo.
 # Executado apenas na primeira inicialização do volume do PostgreSQL.
 set -eu
 

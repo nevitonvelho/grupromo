@@ -26,6 +26,9 @@ import org.springframework.data.domain.Persistable;
 @Table(name = "group_senders")
 public class GroupSender implements Persistable<UUID> {
 
+    /** Depois disso as publicações não esperam mais a promoção; o worker segue tentando, até uma vez por dia. */
+    public static final int MAX_PROMOTE_ATTEMPTS = 5;
+
     @Id
     private UUID id;
 
@@ -48,6 +51,12 @@ public class GroupSender implements Persistable<UUID> {
 
     @Column(nullable = false)
     private int priority;
+
+    @Column(name = "promote_attempts", nullable = false)
+    private int promoteAttempts;
+
+    @Column(name = "promote_next_at")
+    private Instant promoteNextAt;
 
     @Column(name = "last_seen_at")
     private Instant lastSeenAt;
@@ -102,6 +111,11 @@ public class GroupSender implements Persistable<UUID> {
     /** Pode publicar no grupo agora (sem considerar se o número está conectado). */
     public boolean canSend(WhatsAppGroup group) {
         return status == SenderStatus.ACTIVE && (!group.isAnnounce() || role.isAdmin());
+    }
+
+    /** Participante comum que ainda pode ser promovido por outro número da empresa. */
+    public boolean awaitsPromotion() {
+        return status == SenderStatus.ACTIVE && !role.isAdmin() && promoteAttempts < MAX_PROMOTE_ATTEMPTS;
     }
 
     @Override

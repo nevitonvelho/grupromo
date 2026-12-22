@@ -36,18 +36,48 @@ public final class OfferDtos {
             Marketplace marketplace,
             @Size(max = 60, message = "Use no máximo 60 caracteres") String category,
             UUID imageId,
-            OfferStatus status) {
+            OfferStatus status,
+            /** Produto na loja (enviado pela extensão); omitido = mantém o vínculo atual. */
+            @Size(max = 80) String sourceKey,
+            @Size(max = 2048) String sourceUrl) {
+    }
+
+    /**
+     * Resultado da conferência de preço na loja (extensão). {@code available=false}: produto esgotado,
+     * a oferta é desativada. {@code reactivate}: reativa uma oferta inativa com o preço novo.
+     */
+    public record PriceCheckRequest(
+            Boolean available,
+            @DecimalMin(value = "0.01", message = "Informe um valor maior que zero")
+            @DecimalMax(value = "9999999999.99", message = "Valor muito alto")
+            @Digits(integer = 10, fraction = 2, message = "Use no máximo 2 casas decimais") BigDecimal promoPrice,
+            @DecimalMin(value = "0.01", message = "Informe um valor maior que zero")
+            @DecimalMax(value = "9999999999.99", message = "Valor muito alto")
+            @Digits(integer = 10, fraction = 2, message = "Use no máximo 2 casas decimais") BigDecimal originalPrice,
+            boolean reactivate,
+            @Size(max = 80) String sourceKey,
+            @Size(max = 2048) String sourceUrl) {
+
+        public boolean isAvailable() {
+            return available == null || available;
+        }
+    }
+
+    public record PriceCheckResponse(OfferResponse offer, BigDecimal previousPromoPrice,
+                                     BigDecimal previousOriginalPrice, boolean changed, boolean deactivated) {
     }
 
     public record OfferResponse(UUID id, String title, String description, BigDecimal originalPrice,
                                 BigDecimal promoPrice, Integer discountPercent, String coupon, String productUrl,
                                 Marketplace marketplace, String marketplaceLabel, String category, UUID imageId,
-                                OfferStatus status, Instant createdAt, Instant updatedAt) {
+                                OfferStatus status, String sourceKey, String sourceUrl, Instant priceCheckedAt,
+                                Instant createdAt, Instant updatedAt) {
 
         public static OfferResponse of(Offer o) {
             return new OfferResponse(o.getId(), o.getTitle(), o.getDescription(), o.getOriginalPrice(),
                     o.getPromoPrice(), o.discountPercent(), o.getCoupon(), o.getProductUrl(), o.getMarketplace(),
-                    o.getMarketplace().label(), o.getCategory(), o.getImageId(), o.getStatus(), o.getCreatedAt(),
+                    o.getMarketplace().label(), o.getCategory(), o.getImageId(), o.getStatus(), o.getSourceKey(),
+                    o.getSourceUrl(), o.getPriceCheckedAt(), o.getCreatedAt(),
                     o.getUpdatedAt());
         }
     }

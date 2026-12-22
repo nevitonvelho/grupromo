@@ -1,4 +1,4 @@
-# Arquitetura do GRUPIX
+# Arquitetura do Grupromo
 
 Este documento descreve a arquitetura proposta, as decisões técnicas e os riscos.
 O progresso de implementação fica em [`DEVELOPMENT.md`](../DEVELOPMENT.md).
@@ -109,7 +109,7 @@ Cada decisão lista as alternativas consideradas e a escolha recomendada.
   3. Testes de integração dedicados que provam que o tenant A não lê/edita/apaga dados do B.
   4. *(Etapa 7, opcional)* Row-Level Security no PostgreSQL como defesa em profundidade.
 
-### D2. Filas e processamento — PostgreSQL como verdade + Redis Streams  ✅ proposta
+### D2. Filas e processamento — PostgreSQL como verdade + Redis Streams  ✅ implementado (Etapa 5)
 - *Alternativas:* só `@Scheduled` + polling no banco; Redis ZSET como fila de atraso; RabbitMQ.
 - *Escolha:* cada `Publication` é um registro no PostgreSQL (status, `scheduled_at`, tentativas).
   Um **agendador** move publicações vencidas para um **Redis Stream** (consumer group); o
@@ -121,10 +121,18 @@ Cada decisão lista as alternativas consideradas e a escolha recomendada.
   `PENDING→PROCESSING` com `UPDATE ... WHERE status='PENDING'` (compare-and-set).
 - *Antispam:* token bucket no Redis por número e por grupo, com limites vindos do plano e de
   configuração global; intervalo mínimo entre mensagens; janela de horário permitido.
+- *Como ficou na Etapa 5:* a fila carrega só o id; a garantia contra duplicidade é o
+  compare-and-set no banco (a restrição única é `(campaign_id, run_number, offer_id, group_id)`).
+  Em vez de `XAUTOCLAIM`, mensagens de consumidores parados há mais de 5 min são descartadas da
+  fila e a publicação (ainda PENDING) volta pelo enfileirador — mais simples e equivalente, já que
+  o banco é a verdade. Publicação presa em PROCESSING vira FAILED (sem reenvio). Limites no Redis:
+  `pub:next:{número}` (próximo envio permitido), `pub:h:*`/`pub:d:*` (contadores por hora/dia) e
+  `pub:lock:{número}` (um envio por vez).
 
-### D3. Worker — mesmo artefato, container separado  ✅ proposta
+### D3. Worker — mesmo artefato, container separado  ✅ implementado (Etapa 5)
 - *Escolha:* o worker é o mesmo JAR com `GRUPIX_ROLE=worker` (sem endpoints públicos). Evita
-  duplicar entidades/repos e permite escalar envios separadamente da API. Entra na Etapa 5.
+  duplicar entidades/repos e permite escalar envios separadamente da API. Componentes do worker
+  usam `@WorkerRole` (ativos em `worker` e `all`; desligados em `api`). O worker não publica porta.
 
 ### D4. Autenticação — JWT curto + refresh token rotativo em cookie HttpOnly  ✅ implementado
 - *Access token:* JWT HS256 (segredo ≥ 256 bits em `JWT_SECRET`), claims `sub`, `tid`, `role`, validade de 15 min,
@@ -150,7 +158,7 @@ Cada decisão lista as alternativas consideradas e a escolha recomendada.
   Evolution não são usados nem armazenados.
 - QR Code: buscado sob demanda pelo backend e repassado ao frontend autenticado com
   `Cache-Control: no-store`; nunca persistido; o painel renova a cada ~40 s.
-- Nome técnico na Evolution: `gx-<uuid>` — o nome que o cliente vê fica só no GRUPIX.
+- Nome técnico na Evolution: `gx-<uuid>` — o nome que o cliente vê fica só no Grupromo.
 
 ### D6. Pagamentos — porta `PaymentGateway`  ⏳ decisão pendente (Etapa 6)
 - Regras de assinatura dependem só da interface; o provedor é um adaptador.
@@ -221,7 +229,7 @@ limites de plano em colunas/JSONB (novos planos sem alterar código).
 
 | Risco | Impacto | Mitigação |
 |---|---|---|
-| **A Evolution API usa uma conexão não oficial do WhatsApp (Baileys/WhatsApp Web).** Os Termos do WhatsApp restringem automação; números podem ser banidos. | Alto — perda de números do cliente | Limites conservadores e configuráveis, intervalos aleatórios, apenas grupos autorizados, pausa automática em sinais de restrição **sem** trocar de número para contornar; comunicar o risco nos termos de uso do GRUPIX. Avaliar a API oficial (WhatsApp Cloud API) no futuro — ela **não** suporta envio a grupos hoje. |
+| **A Evolution API usa uma conexão não oficial do WhatsApp (Baileys/WhatsApp Web).** Os Termos do WhatsApp restringem automação; números podem ser banidos. | Alto — perda de números do cliente | Limites conservadores e configuráveis, intervalos aleatórios, apenas grupos autorizados, pausa automática em sinais de restrição **sem** trocar de número para contornar; comunicar o risco nos termos de uso do Grupromo. Avaliar a API oficial (WhatsApp Cloud API) no futuro — ela **não** suporta envio a grupos hoje. |
 | Mudanças incompatíveis entre versões da Evolution API | Médio | Imagem com tag fixa (`EVOLUTION_IMAGE_TAG`), camada anticorrupção, testes de contrato do client. |
 | Vazamento de dados entre tenants | Crítico | D1 + testes obrigatórios de isolamento em cada módulo. |
 | Publicações duplicadas ou perdidas em falhas | Alto | D2: estado no banco, CAS de status, idempotência, re-claim de pendentes. |

@@ -10,7 +10,8 @@ import dayjs from 'dayjs';
 import { PageHeader } from '@/shared/components/PageHeader';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import {
-  MARKETPLACES, formatBRL, offerKeys, offersApi, useInvalidatingMutation, useOffers, type Marketplace, type Offer,
+  MARKETPLACES, formatBRL, offerKeys, offersApi, priceFreshness, useInvalidatingMutation, useOffers, type Marketplace,
+  type Offer,
   type OfferFilters, type OfferStatus,
 } from './api/offersApi';
 import { MediaImage } from './components/MediaImage';
@@ -71,7 +72,7 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
             {o.imageId ? <MediaImage id={o.imageId} alt={o.title} style={{ width: 56, height: 56 }} /> : <ShoppingOutlined />}
           </div>
           <div style={{ minWidth: 0 }}>
-            <Typography.Text strong style={{ display: 'block' }} ellipsis={{ tooltip: o.title }}>{o.title}</Typography.Text>
+            <Typography.Paragraph strong style={{ margin: 0 }} ellipsis={{ rows: 2, tooltip: o.title }}>{o.title}</Typography.Paragraph>
             <Space size={4} wrap>
               <Tag color={MARKETPLACES.find((m) => m.value === o.marketplace)?.color}>{o.marketplaceLabel}</Tag>
               {o.category && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{o.category}</Typography.Text>}
@@ -83,13 +84,14 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
     {
       title: 'Preço', key: 'price', width: 170,
       render: (_, o) => (
-        <div>
+        <div style={{ whiteSpace: 'nowrap' }}>
           {o.originalPrice != null && <Typography.Text delete type="secondary" style={{ fontSize: 12, display: 'block' }}>
             {formatBRL(o.originalPrice)}</Typography.Text>}
           <Space size={6}>
             <Typography.Text strong>{formatBRL(o.promoPrice)}</Typography.Text>
-            {o.discountPercent != null && <Tag color="green" style={{ marginInlineEnd: 0 }}>-{o.discountPercent}%</Tag>}
+            {o.discountPercent != null && <Tag color="blue" style={{ marginInlineEnd: 0 }}>-{o.discountPercent}%</Tag>}
           </Space>
+          <PriceFreshness offer={o} />
         </div>
       ),
     },
@@ -140,7 +142,7 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
     <>
       {empty ? (
         <Card>
-          <Empty image={<ShoppingOutlined style={{ fontSize: 56, color: '#16A34A' }} />} styles={{ image: { height: 64 } }}
+          <Empty image={<ShoppingOutlined style={{ fontSize: 56, color: '#2563EB' }} />} styles={{ image: { height: 64 } }}
             description={<>
               <div style={{ fontWeight: 600, fontSize: 16, color: '#111827' }}>Cadastre sua primeira oferta</div>
               <div style={{ maxWidth: 440, margin: '4px auto 0' }}>
@@ -167,7 +169,7 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
             <Alert type="error" showIcon style={{ margin: 16 }} message="Não foi possível carregar as ofertas"
               description={errorMessage(offers.error)} action={<Button onClick={() => void offers.refetch()}>Tentar novamente</Button>} />
           ) : (
-            <Table<Offer> rowKey="id" columns={columns} dataSource={offers.data?.items} scroll={{ x: 900 }}
+            <Table<Offer> rowKey="id" columns={columns} dataSource={offers.data?.items} scroll={{ x: 1000 }} tableLayout="fixed"
               loading={offers.isPending || (offers.isFetching && offers.isPlaceholderData)}
               locale={{ emptyText: 'Nenhuma oferta encontrada com esses filtros.' }}
               onRow={(o) => ({ onDoubleClick: () => setEditing(o) })}
@@ -184,5 +186,16 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
         onClose={() => { onCreatingChange(false); setEditing(undefined); }} />}
       <OfferPreviewModal offer={previewing} onClose={() => setPreviewing(null)} />
     </>
+  );
+}
+
+/** "Preço conferido há 3 h" para ofertas ligadas à loja; em laranja quando passa de 24 h. */
+function PriceFreshness({ offer }: { offer: Offer }) {
+  const f = priceFreshness(offer);
+  if (!f) return null;
+  return (
+    <Typography.Text type={f.stale ? 'warning' : 'secondary'} style={{ fontSize: 11, display: 'block' }}>
+      {f.label}
+    </Typography.Text>
   );
 }

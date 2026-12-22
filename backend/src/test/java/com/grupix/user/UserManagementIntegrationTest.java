@@ -52,6 +52,12 @@ class UserManagementIntegrationTest {
                                 "password", "SenhaOperador1", "role", "TENANT_ADMIN"))))
             .andExpect(status().isForbidden());
 
+        mvc.perform(get("/api/v1/settings").header(HttpHeaders.AUTHORIZATION, operator.bearer()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.imageFormat").value("SQUARE_FIT"));
+        mvc.perform(put("/api/v1/settings").header(HttpHeaders.AUTHORIZATION, operator.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"imageFormat\":\"ORIGINAL\"}"))
+            .andExpect(status().isForbidden());
+
         // Desativar encerra as sessões do usuário imediatamente
         mvc.perform(put("/api/v1/users/" + operatorId).header(HttpHeaders.AUTHORIZATION, admin.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
