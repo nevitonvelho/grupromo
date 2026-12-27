@@ -1,5 +1,7 @@
 package com.grupix.offer;
 
+import com.grupix.offer.dto.OfferDtos.BulkDeleteRequest;
+import com.grupix.offer.dto.OfferDtos.BulkDeleteResponse;
 import com.grupix.offer.dto.OfferDtos.MarketplaceOption;
 import com.grupix.offer.dto.OfferDtos.OfferPage;
 import com.grupix.offer.dto.OfferDtos.OfferRequest;
@@ -49,6 +51,23 @@ public class OfferController {
                           @RequestParam(defaultValue = "20") int size) {
         return service.list(CurrentUser.requireTenantId(),
                 new OfferService.Filter(search, marketplace, status, category, unavailable), page, size);
+    }
+
+    @GetMapping("/ids")
+    @Operation(summary = "IDs de todas as ofertas de um filtro (até 2000), para ações em massa")
+    public List<UUID> ids(@RequestParam(required = false) String search,
+                          @RequestParam(required = false) Marketplace marketplace,
+                          @RequestParam(required = false) OfferStatus status,
+                          @RequestParam(required = false) String category,
+                          @RequestParam(defaultValue = "false") boolean unavailable) {
+        return service.ids(CurrentUser.requireTenantId(),
+                new OfferService.Filter(search, marketplace, status, category, unavailable));
+    }
+
+    @PostMapping("/bulk-delete")
+    @Operation(summary = "Exclui várias ofertas de uma vez")
+    public BulkDeleteResponse deleteAll(@Valid @RequestBody BulkDeleteRequest request) {
+        return new BulkDeleteResponse(service.deleteAll(CurrentUser.requireTenantId(), CurrentUser.get().userId(), request.ids()));
     }
 
     @GetMapping("/marketplaces")

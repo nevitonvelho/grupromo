@@ -191,6 +191,9 @@ export const offersApi = {
   /** Confere agora na API da loja; a loja pode demorar. */
   storeCheck: (id: string) => http.post<Offer>(`/offers/${id}/store-check`, null, { timeout: 45_000 }).then((r) => r.data),
   remove: (id: string) => http.delete<void>(`/offers/${id}`),
+  /** Todas as ofertas do filtro, além da página (até 2000). */
+  ids: (f: Omit<OfferFilters, 'page' | 'size'>) => http.get<string[]>('/offers/ids', { params: f }).then((r) => r.data),
+  removeMany: (ids: string[]) => http.post<{ deleted: number }>('/offers/bulk-delete', { ids }, { timeout: 60_000 }).then((r) => r.data),
   categories: () => http.get<string[]>('/offers/categories').then((r) => r.data),
   uploadImage: (file: Blob, name: string) => {
     const form = new FormData();

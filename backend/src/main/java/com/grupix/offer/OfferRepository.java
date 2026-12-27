@@ -12,6 +12,8 @@ public interface OfferRepository extends JpaRepository<Offer, UUID>, JpaSpecific
 
     Optional<Offer> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    List<Offer> findAllByTenantIdAndIdIn(UUID tenantId, java.util.Collection<UUID> ids);
+
     long countByTenantId(UUID tenantId);
 
     List<Offer> findTop5ByTenantIdAndSourceKeyOrderByCreatedAtDesc(UUID tenantId, String sourceKey);

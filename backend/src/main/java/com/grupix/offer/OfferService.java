@@ -46,8 +46,26 @@ public class OfferService {
                          boolean unavailable) {
     }
 
+    /** Limite de uma exclusão em massa (e da seleção de todas as ofertas de um filtro). */
+    public static final int MAX_BULK = 2000;
+
     @Transactional(readOnly = true)
     public OfferPage list(UUID tenantId, Filter filter, int page, int size) {
+        Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
+        Page<Offer> result = repository.findAll(matching(tenantId, filter),
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE), sort));
+        return new OfferPage(result.getContent().stream().map(OfferResponse::of).toList(),
+                result.getTotalElements(), result.getNumber(), result.getSize());
+    }
+
+    /** Todas as ofertas de um filtro, para selecionar além da página. */
+    @Transactional(readOnly = true)
+    public List<UUID> ids(UUID tenantId, Filter filter) {
+        return repository.findAll(matching(tenantId, filter), PageRequest.of(0, MAX_BULK,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")))).map(Offer::getId).getContent();
+    }
+
+    private static Specification<Offer> matching(UUID tenantId, Filter filter) {
         Specification<Offer> spec = (root, q, cb) -> cb.equal(root.get("tenantId"), tenantId);
         if (filter.search() != null && !filter.search().isBlank()) {
             String pattern = "%" + filter.search().strip().toLowerCase(Locale.ROOT)
@@ -69,11 +87,7 @@ public class OfferService {
         if (filter.category() != null && !filter.category().isBlank()) {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("category"), filter.category().strip()));
         }
-        Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
-        Page<Offer> result = repository.findAll(spec,
-                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE), sort));
-        return new OfferPage(result.getContent().stream().map(OfferResponse::of).toList(),
-                result.getTotalElements(), result.getNumber(), result.getSize());
+        return spec;
     }
 
     @Transactional(readOnly = true)
@@ -202,6 +216,16 @@ public class OfferService {
         Offer offer = find(tenantId, id);
         repository.delete(offer);
         audit.record(tenantId, userId, "OFFER_DELETED", "offer", id, Map.of("title", offer.getTitle()));
+    }
+
+    /** Exclui várias de uma vez. IDs de outra empresa ou já excluídos são ignorados. */
+    @Transactional
+    public int deleteAll(UUID tenantId, UUID userId, List<UUID> ids) {
+        List<Offer> found = repository.findAllByTenantIdAndIdIn(tenantId, ids);
+        found.forEach(o -> audit.record(tenantId, userId, "OFFER_DELETED", "offer", o.getId(),
+                Map.of("title", o.getTitle(), "bulk", true)));
+        repository.deleteAllInBatch(found);
+        return found.size();
     }
 
     private void apply(UUID tenantId, Offer offer, OfferRequest r) {

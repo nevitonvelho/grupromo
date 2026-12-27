@@ -2,11 +2,13 @@ package com.grupix.offer.dto;
 
 import com.grupix.offer.Marketplace;
 import com.grupix.offer.Offer;
+import com.grupix.offer.OfferService;
 import com.grupix.offer.OfferStatus;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -83,6 +85,14 @@ public final class OfferDtos {
     }
 
     public record OfferPage(List<OfferResponse> items, long total, int page, int size) {
+    }
+
+    public record BulkDeleteRequest(
+            @NotEmpty(message = "Selecione as ofertas")
+            @Size(max = OfferService.MAX_BULK, message = "Exclua no máximo 2000 ofertas por vez") List<@NotNull UUID> ids) {
+    }
+
+    public record BulkDeleteResponse(int deleted) {
     }
 
     public record MarketplaceOption(Marketplace value, String label) {

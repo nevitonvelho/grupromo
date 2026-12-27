@@ -6,6 +6,7 @@ import type { TableProps } from 'antd';
 import {
   CopyOutlined, DeleteOutlined, EditOutlined, EyeOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SearchOutlined, ShoppingOutlined, SyncOutlined,
 } from '@ant-design/icons';
+import { useMutation } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/shared/components/PageHeader';
@@ -60,20 +61,45 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
   const [editing, setEditing] = useState<Offer>();
+  const [selected, setSelected] = useState<string[]>([]);
   const [previewing, setPreviewing] = useState<Offer | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => { setSearch(searchInput.trim()); setPage(0); }, 300);
+    const t = setTimeout(() => { setSearch(searchInput.trim()); setPage(0); setSelected([]); }, 300);
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const filters: OfferFilters = { search: search || undefined, marketplace, page, size,
+  const criteria = { search: search || undefined, marketplace,
     ...(status === 'unavailable' ? { unavailable: true } : { status: status === 'all' ? undefined : status }) };
+  const filters: OfferFilters = { ...criteria, page, size };
   const unavailable = useUnavailableCount().data ?? 0;
   const offers = useOffers(filters);
   const duplicate = useInvalidatingMutation(offersApi.duplicate, [[...offerKeys.all]]);
   const storeCheck = useInvalidatingMutation(offersApi.storeCheck, [[...offerKeys.all]]);
   const remove = useInvalidatingMutation(offersApi.remove, [[...offerKeys.all]]);
+
+  const removeMany = useInvalidatingMutation(offersApi.removeMany, [[...offerKeys.all]]);
+  const selectAll = useMutation({
+    mutationFn: () => offersApi.ids(criteria), onSuccess: setSelected, onError: (e) => void message.error(errorMessage(e)),
+  });
+  // Outro filtro, outra seleção: nada fica marcado fora do que está na tela.
+  const refilter = (change: () => void) => { change(); setPage(0); setSelected([]); };
+  const total = offers.data?.total ?? 0;
+  const storeLabel = MARKETPLACES.find((m) => m.value === marketplace)?.label;
+
+  const confirmRemoveMany = () => {
+    const n = selected.length;
+    modal.confirm({
+      title: n === 1 ? 'Excluir 1 oferta?' : `Excluir ${n} ofertas?`,
+      content: 'Elas também saem das campanhas, inclusive o que ainda não foi enviado. O histórico de envios continua. Esta ação não pode ser desfeita.',
+      okText: n === 1 ? 'Excluir oferta' : `Excluir ${n} ofertas`, okButtonProps: { danger: true }, cancelText: 'Cancelar',
+      onOk: () => removeMany.mutateAsync(selected).then(({ deleted }) => {
+        void message.success(deleted === 1 ? '1 oferta excluída' : `${deleted} ofertas excluídas`);
+        setSelected([]);
+        setPage(0);
+      }, (e: unknown) => void message.error(errorMessage(e))),
+    });
+  };
 
   if (offers.isError && problemOf(offers.error)?.code === 'tenant-required') {
     return <Result status="info" title="Disponível para contas de clientes" />;
@@ -154,7 +180,10 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
             { key: 'delete', danger: true, icon: <DeleteOutlined />, label: 'Excluir', onClick: () => modal.confirm({
               title: `Excluir “${o.title}”?`, content: 'Esta ação não pode ser desfeita.', okText: 'Excluir',
               okButtonProps: { danger: true }, cancelText: 'Cancelar',
-              onOk: () => remove.mutateAsync(o.id).then(() => void message.success('Oferta excluída'),
+              onOk: () => remove.mutateAsync(o.id).then(() => {
+                setSelected((s) => s.filter((id) => id !== o.id));
+                void message.success('Oferta excluída');
+              },
                 (e: unknown) => void message.error(errorMessage(e))),
             }) },
           ] }}>
@@ -188,10 +217,10 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
               <Input.Search allowClear placeholder="Pesquisar por título, cupom ou categoria" style={{ width: 320 }}
                 value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
               <Select allowClear placeholder="Todas as lojas" style={{ width: 180 }} value={marketplace}
-                onChange={(v) => { setMarketplace(v); setPage(0); }}
+                onChange={(v) => refilter(() => setMarketplace(v))}
                 options={MARKETPLACES.map((m) => ({ value: m.value, label: m.label }))} />
             </Space>
-            <Segmented<StatusView> value={status} onChange={(v) => { setStatus(v); setPage(0); }}
+            <Segmented<StatusView> value={status} onChange={(v) => refilter(() => setStatus(v))}
               options={[{ value: 'all', label: 'Todas' }, { value: 'ACTIVE', label: 'Ativas' }, { value: 'INACTIVE', label: 'Inativas' },
                 ...(unavailable > 0 || status === 'unavailable' ? [{ value: 'unavailable' as const, label: `Indisponíveis (${unavailable})` }] : [])]} />
           </Flex>
@@ -199,7 +228,20 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
             message={unavailable === 1 ? '1 oferta saiu das campanhas: o produto acabou na loja.'
               : `${unavailable} ofertas saíram das campanhas: os produtos acabaram na loja.`}
             description="Elas não são mais enviadas; a próxima da fila vai no lugar. Se o produto voltar, use “Conferir na loja agora” no menu da oferta."
-            action={status !== 'unavailable' && <Button size="small" onClick={() => { setStatus('unavailable'); setPage(0); }}>Ver ofertas</Button>} />}
+            action={status !== 'unavailable' && <Button size="small" onClick={() => refilter(() => setStatus('unavailable'))}>Ver ofertas</Button>} />}
+          {selected.length > 0 && (
+            <Flex gap={8} wrap align="center" style={{ padding: '8px 16px', background: '#EFF6FF', borderTop: '1px solid #E5E7EB' }}>
+              <Typography.Text strong style={{ marginRight: 8 }}>
+                {selected.length} {selected.length === 1 ? 'selecionada' : 'selecionadas'}
+              </Typography.Text>
+              {total > selected.length && total <= 2000 && (
+                <Button size="small" loading={selectAll.isPending} onClick={() => selectAll.mutate()}>
+                  Selecionar todas as {total}{storeLabel ? ` da loja ${storeLabel}` : filtered ? ' deste filtro' : ''}</Button>
+              )}
+              <Button size="small" danger icon={<DeleteOutlined />} onClick={confirmRemoveMany}>Excluir selecionadas</Button>
+              <Button size="small" type="link" onClick={() => setSelected([])}>Limpar seleção</Button>
+            </Flex>
+          )}
           {offers.isError ? (
             <Alert type="error" showIcon style={{ margin: 16 }} message="Não foi possível carregar as ofertas"
               description={errorMessage(offers.error)} action={<Button onClick={() => void offers.refetch()}>Tentar novamente</Button>} />
@@ -207,6 +249,8 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
             <Table<Offer> rowKey="id" columns={columns} dataSource={offers.data?.items} scroll={{ x: 1000 }} tableLayout="fixed"
               loading={offers.isPending || (offers.isFetching && offers.isPlaceholderData)}
               locale={{ emptyText: 'Nenhuma oferta encontrada com esses filtros.' }}
+              rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, columnWidth: 48,
+                onChange: (keys) => setSelected(keys as string[]) }}
               onRow={(o) => ({ onDoubleClick: () => setEditing(o) })}
               pagination={{
                 current: page + 1, pageSize: size, total: offers.data?.total ?? 0, showSizeChanger: true,

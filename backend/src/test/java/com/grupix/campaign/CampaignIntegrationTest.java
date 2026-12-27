@@ -985,6 +985,32 @@ class CampaignIntegrationTest {
         assertThat(jdbc.queryForObject("select status from offers where id = ?::uuid", String.class, old)).isEqualTo("ACTIVE");
     }
 
+    @Test
+    void campaignKeepsRunningAfterPartOfItsOffersIsDeletedInBulk() throws Exception {
+        List<String> ids = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            ids.add(createOffer("Oferta " + i, null, "10.00"));
+        }
+        Map<String, Object> b = body(ids, List.of(groupIds.get("Grupo Um")), List.of(instanceA));
+        b.put("scheduleType", "RECURRING");
+        b.put("repeatEveryMinutes", 30);
+        b.put("offersPerRun", 2);
+        b.put("mixOffers", false);
+        String id = createCampaign(b, 201).at("/summary/id").asText();
+        assertThat(round(id)).containsExactly("Oferta 1", "Oferta 2");
+        // Uma já na fila de envio e outras que ainda viriam
+        mvc.perform(auth(post("/api/v1/offers/bulk-delete")).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("ids", List.of(ids.get(0), ids.get(2), ids.get(3))))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(3));
+        sendAll(id);
+        JsonNode pubs = publications("campaignId=" + id);
+        assertThat(statuses(pubs)).containsExactlyInAnyOrder("CANCELLED", "SENT");
+        assertThat(find(pubs, "CANCELLED").get("errorMessage").asText()).contains("excluída");
+        JsonNode detail = read(mvc.perform(auth(get("/api/v1/campaigns/" + id))).andExpect(status().isOk()));
+        assertThat(detail.get("offers")).hasSize(2);
+        assertThat(round(id)).containsExactly("Oferta 5");
+    }
+
     /** Conferida há 1 h: precisa de nova consulta antes do envio, mas o preço ainda é recente. */
     private String shopeeOffer(String title, int item) throws Exception {
         Map<String, Object> o = offer(title, null, "99.90", "ACTIVE");

@@ -48,6 +48,26 @@ class OfferIntegrationTest {
     }
 
     @Test
+    void deletesManyByFilterWithoutTouchingOtherCompanies() throws Exception {
+        create(account, offer("A", "https://produto.mercadolivre.com.br/MLB-1").with("promoPrice", 1));
+        create(account, offer("B", "https://produto.mercadolivre.com.br/MLB-2").with("promoPrice", 1));
+        create(account, offer("C", "https://www.amazon.com.br/dp/B0X").with("promoPrice", 1));
+        Account other = TestApi.register(mvc, json, "Outra");
+        String foreign = create(other, offer("D", "https://produto.mercadolivre.com.br/MLB-3").with("promoPrice", 1)).get("id").asText();
+
+        JsonNode ids = json.readTree(mvc.perform(auth(get("/api/v1/offers/ids?marketplace=MERCADO_LIVRE")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(ids).hasSize(2);
+        ((com.fasterxml.jackson.databind.node.ArrayNode) ids).add(foreign);
+        mvc.perform(auth(post("/api/v1/offers/bulk-delete")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ids\":" + ids + "}")).andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(2));
+        assertThat(titles(list(account, ""))).containsExactly("C");
+        assertThat(titles(list(other, ""))).containsExactly("D");
+        mvc.perform(auth(post("/api/v1/offers/bulk-delete")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ids\":[]}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void createWithImageListSearchDuplicateAndDelete() throws Exception {
         String imageId = upload(account, png(40, 30), "foto.png").get("id").asText();
 
