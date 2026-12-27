@@ -363,3 +363,14 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
 - Painel do dia: pendências (`attention.ts`), enviadas hoje, campanhas, grupos e números; gráfico de 7 dias (dos Relatórios,
   carregado sob demanda), próximos envios, últimas ofertas enviadas e uso dos números. Sem endpoint novo.
 - O detalhe da situação da plataforma aparece só para usuários sem empresa; os demais veem o indicador no topo.
+
+## Integração com Amazon e Shopee (V22, 27/12/2026, pedido do cliente) 🟡 (falta teste com credenciais reais)
+- Cada empresa conecta a própria conta em **Configurações → Lojas** (só administradores). O pacote `store` testa as
+  credenciais na loja antes de salvar; o segredo fica cifrado (AES-256-GCM, `CREDENTIALS_KEY`, preso à empresa e à loja).
+- **Ofertas → Buscar nas lojas**: busca por palavras ou link e abre o formulário preenchido, com link de afiliado e foto,
+  para revisão. Nada é cadastrado sem o usuário salvar.
+- **Amazon:** Creators API (OAuth 2.0), que substituiu a PA-API 5; chaves antigas da PA-API não servem. A Amazon só libera
+  contas com 10 vendas qualificadas em 30 dias.
+- **Shopee:** Affiliate Open API do Brasil (GraphQL assinado com SHA-256). O preço é o menor entre as variações.
+- As consultas usam o limite da conta de cada empresa; no painel, até 60 por minuto.
+- Fora do escopo por enquanto: atualizar preços de ofertas já cadastradas por essas APIs; links encurtados na busca.

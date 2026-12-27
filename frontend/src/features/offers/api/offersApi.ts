@@ -52,6 +52,9 @@ export interface OfferInput {
   category?: string;
   imageId?: string;
   status: OfferStatus;
+  /** Produto na loja, quando a oferta vem da busca. */
+  sourceKey?: string;
+  sourceUrl?: string;
 }
 
 export interface OfferPage {

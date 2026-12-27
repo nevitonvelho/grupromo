@@ -104,6 +104,9 @@ grupix:
     refresh-token-ttl: 30d
     cookie-secure: ${COOKIE_SECURE:true}
     bcrypt-strength: 12
+  credentials:
+    # Cifra as credenciais das lojas guardadas no banco. Trocar a chave obriga a reconectar as lojas.
+    key: ${CREDENTIALS_KEY:}
   rate-limit:
     enabled: true
   mail:

@@ -54,6 +54,12 @@ public class MediaService {
         } catch (IOException ex) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "invalid-image", "Falha ao receber a imagem.");
         }
+        return storeImage(tenantId, userId, input);
+    }
+
+    /** Valida, recodifica e guarda uma imagem já em memória (upload ou foto vinda de uma loja). */
+    @Transactional
+    public MediaFile storeImage(UUID tenantId, UUID userId, byte[] input) {
         ProcessedImage image = images.process(input);
         MediaFile file = repository.save(new MediaFile(tenantId, image.extension(), image.contentType(),
                 image.bytes().length, image.width(), image.height(), userId));

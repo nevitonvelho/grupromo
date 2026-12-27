@@ -12,6 +12,8 @@ grupix:
     jwt-secret: test-secret-test-secret-test-secret-0123456789
     cookie-secure: false
     bcrypt-strength: 4
+  credentials:
+    key: test-credentials-key-0123456789-0123456789
   rate-limit:
     enabled: false
   evolution:

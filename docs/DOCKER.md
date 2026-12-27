@@ -21,6 +21,10 @@ Variáveis adicionadas nas Etapas 2–3: `JWT_SECRET` (obrigatória, ≥ 32 byte
 `MAIL_FROM`, `GRUPIX_ADMIN_EMAIL/PASSWORD` (SUPER_ADMIN inicial, opcional),
 `EVOLUTION_WEBHOOK_BASE_URL`, `WHATSAPP_MAX_INSTANCES_PER_TENANT`.
 
+Lojas: `CREDENTIALS_KEY` (obrigatória, ≥ 32 caracteres; gere com `openssl rand -hex 32`) cifra as credenciais da Amazon
+e da Shopee no banco. Defina no `.env` **antes** de atualizar um servidor existente: sem ela o Compose não sobe. Guarde uma
+cópia junto do backup: se ela mudar, as empresas precisam informar as chaves de novo.
+
 Etapa 5: o `worker` herda as variáveis do `backend` (âncora `backend-env`). Opcionais:
 `PUBLISHING_MIN_INTERVAL` (padrão `45s`), `PUBLISHING_MAX_PER_HOUR` (30), `PUBLISHING_MAX_PER_DAY`
 (200), `PUBLISHING_CONSUMERS` (2). O worker pode ser reiniciado a qualquer momento

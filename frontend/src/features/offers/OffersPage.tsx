@@ -4,11 +4,13 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import {
-  CopyOutlined, DeleteOutlined, EditOutlined, EyeOutlined, LinkOutlined, MoreOutlined, PlusOutlined, ShoppingOutlined,
+  CopyOutlined, DeleteOutlined, EditOutlined, EyeOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SearchOutlined, ShoppingOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { PageHeader } from '@/shared/components/PageHeader';
 import { errorMessage, problemOf } from '@/shared/api/http';
+import type { ImportedOffer } from '@/features/stores/api/storesApi';
+import { StoreSearchDrawer } from '@/features/stores/components/StoreSearchDrawer';
 import {
   MARKETPLACES, formatBRL, offerKeys, offersApi, priceFreshness, useInvalidatingMutation, useOffers, type Marketplace,
   type Offer,
@@ -22,14 +24,22 @@ import { TemplatesTab } from './components/TemplatesTab';
 export function OffersPage() {
   const [tab, setTab] = useState('offers');
   const [creating, setCreating] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [imported, setImported] = useState<ImportedOffer>();
   return (
     <>
       <PageHeader title="Ofertas" subtitle="Cadastre as ofertas e personalize o texto das publicações."
-        actions={tab === 'offers' && <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Nova oferta</Button>} />
+        actions={tab === 'offers' && <Space wrap>
+          <Button icon={<SearchOutlined />} onClick={() => setSearching(true)}>Buscar nas lojas</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Nova oferta</Button>
+        </Space>} />
       <Tabs activeKey={tab} onChange={setTab} items={[
         { key: 'offers', label: 'Ofertas', children: <OffersTab creating={creating} onCreatingChange={setCreating} /> },
         { key: 'templates', label: 'Modelos de mensagem', children: <TemplatesTab /> },
       ]} />
+      {searching && <StoreSearchDrawer onClose={() => setSearching(false)} onImported={setImported} />}
+      {/* Abre por cima da busca: ao fechar, os resultados continuam lá para a próxima oferta. */}
+      {imported && <OfferFormDrawer key={imported.sourceKey} imported={imported} onClose={() => setImported(undefined)} />}
     </>
   );
 }

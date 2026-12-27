@@ -106,6 +106,12 @@ de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/PO
 | GET / PUT / DELETE | `/api/v1/group-links/{id}` | usuário de empresa | Detalhe com os grupos da sequência / editar (vale para os próximos grupos; `applyToExisting: [NAME, DESCRIPTION, PICTURE, ONLY_ADMINS, ONLY_ADMINS_EDIT, MEMBERS_INVITE]` aplica também aos existentes, em segundo plano: `pendingSettings`/`settingsError` em cada grupo) / excluir (grupos permanecem) |
 | PATCH | `/api/v1/group-links/{id}` | usuário de empresa | `{enabled}` |
 | GET | `/g/{slug}` | pública | 302 para o convite do grupo atual; 404 (HTML) se pausado/inexistente |
+| GET | `/api/v1/integrations` | usuário de empresa | Lojas com integração (`AMAZON`, `SHOPEE`) e situação da conexão. O segredo nunca é devolvido; `credentialId`, só para administradores |
+| PUT | `/api/v1/integrations/{loja}` | administrador | `{credentialId, secret?, credentialVersion?, partnerTag?}`: testa na loja e só então salva. `secret` vazio mantém o salvo, se o `credentialId` não mudou (senão, `secret-required` 422). Versão e tag só na Amazon |
+| POST | `/api/v1/integrations/{loja}/test` | administrador | Testa de novo as credenciais salvas |
+| DELETE | `/api/v1/integrations/{loja}` | administrador | Desconecta e apaga as credenciais; as ofertas continuam |
+| GET | `/api/v1/integrations/{loja}/products` | usuário de empresa | Busca (`q` = palavras ou link completo do produto, `page` 1–10) |
+| POST | `/api/v1/integrations/{loja}/products/import` | usuário de empresa | `{key}` → dados para o formulário de oferta, com o link de afiliado e a foto já salva. Não cadastra a oferta |
 | POST | `/webhooks/evolution/{id}` | segredo do número | Somente rede interna (Evolution → backend) |
 | GET | `/actuator/health/liveness` · `/readiness` | rede interna | Probes |
 
@@ -113,3 +119,6 @@ Códigos de erro (`code`) relevantes: `email-in-use`, `invalid-credentials`, `us
 `tenant-suspended`, `rate-limited`, `invalid-reset-token`, `wrong-password`, `tenant-required`,
 `not-found`, `instance-name-in-use`, `instance-limit`, `whatsapp-unavailable` (502), `session-expired`,
 `cannot-delete-self`, `cannot-demote-self`, `last-admin`, `invalid-role`.
+
+Lojas: `store-not-connected` e `store-reconnect` (409), `store-credentials` (422, a loja recusou a conta),
+`store-throttled` (429, limite da loja), `store-unavailable` (502), `invalid-product-link` (422), `product-not-found` (404).

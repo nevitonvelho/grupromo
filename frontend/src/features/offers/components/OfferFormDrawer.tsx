@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch, type Control, type FieldPath } from 'react-hook-form';
 import { z } from 'zod';
 import type { ReactNode } from 'react';
+import type { ImportedOffer } from '@/features/stores/api/storesApi';
 import { imageFormatStyle, useTenantSettings } from '@/features/settings/api/settingsApi';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import {
@@ -49,12 +50,21 @@ function toForm(o: Offer): OfferForm {
   };
 }
 
-function toInput(v: OfferForm): OfferInput {
+function fromImported(i: ImportedOffer): OfferForm {
+  return {
+    ...EMPTY, productUrl: i.productUrl, title: i.title, originalPrice: i.originalPrice,
+    promoPrice: i.promoPrice as unknown as number, marketplace: i.marketplace, imageId: i.imageId,
+  };
+}
+
+function toInput(v: OfferForm, imported?: ImportedOffer): OfferInput {
   const opt = (s?: string) => (s && s.trim() ? s.trim() : undefined);
   return {
     productUrl: v.productUrl.trim(), title: v.title.trim(), originalPrice: v.originalPrice, promoPrice: v.promoPrice,
     coupon: opt(v.coupon), marketplace: v.marketplace, category: opt(v.category), description: opt(v.description),
     imageId: v.imageId, status: v.active ? 'ACTIVE' : 'INACTIVE',
+    // Se o link foi trocado, a oferta já não é do produto importado.
+    ...(imported && imported.productUrl === v.productUrl.trim() ? { sourceKey: imported.sourceKey, sourceUrl: imported.sourceUrl } : {}),
   };
 }
 
@@ -62,14 +72,16 @@ function toInput(v: OfferForm): OfferInput {
 interface Props {
   /** Oferta em edição; ausente = nova oferta. */
   offer?: Offer;
+  /** Produto trazido da busca nas lojas, para revisar e cadastrar. */
+  imported?: ImportedOffer;
   onClose: () => void;
 }
 
-export function OfferFormDrawer({ offer, onClose }: Props) {
+export function OfferFormDrawer({ offer, imported, onClose }: Props) {
   const { message } = App.useApp();
   const settings = useTenantSettings();
   const { control, handleSubmit, setValue, setError, getFieldState } = useForm<OfferForm>({
-    resolver: zodResolver(schema), defaultValues: offer ? toForm(offer) : EMPTY, mode: 'onTouched',
+    resolver: zodResolver(schema), defaultValues: offer ? toForm(offer) : imported ? fromImported(imported) : EMPTY, mode: 'onTouched',
   });
   const values = useWatch({ control });
   const [localImage, setLocalImage] = useState<string>();
@@ -120,7 +132,7 @@ export function OfferFormDrawer({ offer, onClose }: Props) {
 
   const submit = handleSubmit((v) => {
     setFormError(undefined);
-    save.mutate(toInput(v), {
+    save.mutate(toInput(v, imported), {
       onSuccess: () => {
         message.success(offer ? 'Oferta atualizada' : 'Oferta cadastrada');
         onClose();
@@ -153,6 +165,7 @@ export function OfferFormDrawer({ offer, onClose }: Props) {
       <Row gutter={32}>
         <Col xs={24} lg={14}>
           {formError && <Alert type="error" showIcon message={formError} style={{ marginBottom: 16 }} />}
+          {imported && <ImportNotice imported={imported} />}
           <Form layout="vertical" component="div">
             <Field control={control} name="productUrl" label="Link do produto" required>
               {(f) => <Input {...f} prefix={<LinkOutlined />} placeholder="https://www.loja.com.br/produto/..." autoFocus={!offer}
@@ -230,6 +243,17 @@ export function OfferFormDrawer({ offer, onClose }: Props) {
       </Row>
     </Drawer>
   );
+}
+
+function ImportNotice({ imported }: { imported: ImportedOffer }) {
+  const notes = [
+    imported.alreadyRegistered && 'Você já tem uma oferta deste produto.',
+    imported.promoPrice == null && 'A loja não informou o preço: preencha antes de salvar.',
+    imported.priceNote && `${imported.priceNote}: confira antes de publicar.`,
+    !imported.imageId && 'Não foi possível trazer a foto: envie uma imagem.',
+  ].filter(Boolean);
+  if (notes.length === 0) return null;
+  return <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={notes.map((n) => <div key={String(n)}>{n}</div>)} />;
 }
 
 interface FieldRenderProps {
