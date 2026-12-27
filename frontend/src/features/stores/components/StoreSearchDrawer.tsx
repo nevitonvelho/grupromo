@@ -7,6 +7,7 @@ import { errorMessage } from '@/shared/api/http';
 import {
   storesApi, useStoreMutation, useStoreSearch, useStores, type ImportedOffer, type StoreId, type StoreProduct,
 } from '../api/storesApi';
+import { StoreLogo } from './StoreLogo';
 
 interface Props {
   onClose: () => void;
@@ -48,7 +49,7 @@ export function StoreSearchDrawer({ onClose, onImported }: Props) {
       <>
         <Flex gap={12} wrap style={{ marginBottom: 16 }}>
           {connected.length > 1 && <Segmented<StoreId> value={store.marketplace} onChange={setChosen}
-            options={connected.map((s) => ({ value: s.marketplace, label: s.label }))} />}
+            options={connected.map((s) => ({ value: s.marketplace, label: <Flex align="center" gap={8}><StoreLogo store={s.marketplace} size={16} />{s.label}</Flex> }))} />}
           <Input.Search style={{ flex: 1, minWidth: 260 }} placeholder={`Nome ou link de um produto da ${store.label}`}
             enterButton="Buscar" allowClear autoFocus maxLength={2048} loading={search.isFetching}
             onSearch={(v) => setQuery(v.trim())} />

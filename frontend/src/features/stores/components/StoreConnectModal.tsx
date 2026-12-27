@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Alert, App, Form, Input, Modal, Select, Typography } from 'antd';
+import { Alert, App, Flex, Form, Input, Modal, Select, Typography } from 'antd';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import { storesApi, useStoreMutation, type ConnectInput, type StoreId, type StoreIntegration } from '../api/storesApi';
+import { StoreLogo } from './StoreLogo';
 
 const TEXT: Record<StoreId, { id: string; secret: string; steps: ReactNode }> = {
   AMAZON: {
@@ -48,7 +49,7 @@ export function StoreConnectModal({ store, onClose }: { store: StoreIntegration;
   });
 
   return (
-    <Modal open title={`Conectar ${store.label}`} onCancel={onClose} onOk={() => form.submit()} okText="Testar e salvar"
+    <Modal open title={<Flex align="center" gap={10}><StoreLogo store={store.marketplace} size={24} />Conectar {store.label}</Flex>} onCancel={onClose} onOk={() => form.submit()} okText="Testar e salvar"
       cancelText="Cancelar" confirmLoading={connect.isPending} destroyOnHidden>
       <ol style={{ paddingLeft: 20, lineHeight: 1.7 }}>{text.steps}</ol>
       {connect.isError && <Alert type="error" showIcon message={errorMessage(connect.error)} style={{ marginBottom: 16 }} />}
