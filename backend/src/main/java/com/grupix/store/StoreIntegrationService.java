@@ -173,7 +173,7 @@ public class StoreIntegrationService {
                             + " neste link. Abra o produto e copie o endereço completo (links encurtados não funcionam)."));
         }
         StoreIntegration integration = require(tenantId, store);
-        limiter.check("store-search", tenantId.toString(), 60, Duration.ofMinutes(1));
+        limitChecks(tenantId);
         if (key != null) {
             String productKey = key;
             return new StorePage(use(integration, c -> client.find(c, productKey)).stream().toList(), 1, false);
@@ -184,11 +184,11 @@ public class StoreIntegrationService {
     /** Consulta o produto de novo na loja, guarda a foto e devolve a oferta pronta para revisão. */
     public OfferDraft importProduct(UUID tenantId, UUID userId, Marketplace store, String key) {
         StoreClient client = client(store);
-        if (!(store == Marketplace.AMAZON ? AMAZON_KEY : SHOPEE_KEY).matcher(key).matches()) {
+        if (!isKey(store, key)) {
             throw invalid("invalid-product", "Produto inválido.");
         }
         StoreIntegration integration = require(tenantId, store);
-        limiter.check("store-search", tenantId.toString(), 60, Duration.ofMinutes(1));
+        limitChecks(tenantId);
         StoreProduct p = use(integration, c -> client.find(c, key)).orElseThrow(() -> new BusinessException(
                 HttpStatus.NOT_FOUND, "product-not-found", "A " + store.label() + " não encontrou mais este produto."));
         return new OfferDraft(shorten(p.title()), p.price(), p.originalPrice(), p.affiliateUrl(), store,
@@ -206,6 +206,25 @@ public class StoreIntegrationService {
                 return null;
             }
         }).orElse(null);
+    }
+
+    boolean isConnected(UUID tenantId, Marketplace store) {
+        return repository.findByTenantIdAndMarketplace(tenantId, store).isPresent();
+    }
+
+    static boolean isKey(Marketplace store, String key) {
+        return (store == Marketplace.AMAZON ? AMAZON_KEY : SHOPEE_KEY).matcher(key).matches();
+    }
+
+    /** Consultas pedidas na tela; as do envio já são espaçadas pelos limites dos números. */
+    void limitChecks(UUID tenantId) {
+        limiter.check("store-search", tenantId.toString(), 60, Duration.ofMinutes(1));
+    }
+
+    /** Vazio = a loja respondeu que o produto não existe. */
+    Optional<StoreProduct> find(UUID tenantId, Marketplace store, String key) {
+        StoreClient client = client(store);
+        return use(require(tenantId, store), c -> client.find(c, key));
     }
 
     private <T> T use(StoreIntegration integration, Function<StoreCredentials, T> action) {

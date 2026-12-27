@@ -4,15 +4,16 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import {
-  CopyOutlined, DeleteOutlined, EditOutlined, EyeOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SearchOutlined, ShoppingOutlined,
+  CopyOutlined, DeleteOutlined, EditOutlined, EyeOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SearchOutlined, ShoppingOutlined, SyncOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/shared/components/PageHeader';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import type { ImportedOffer } from '@/features/stores/api/storesApi';
 import { StoreSearchDrawer } from '@/features/stores/components/StoreSearchDrawer';
 import {
-  MARKETPLACES, formatBRL, offerKeys, offersApi, priceFreshness, useInvalidatingMutation, useOffers, type Marketplace,
+  MARKETPLACES, formatBRL, offerKeys, offersApi, priceFreshness, useInvalidatingMutation, useOffers, useUnavailableCount, type Marketplace,
   type Offer,
   type OfferFilters, type OfferStatus,
 } from './api/offersApi';
@@ -44,14 +45,18 @@ export function OffersPage() {
   );
 }
 
-type StatusView = 'all' | OfferStatus;
+type StatusView = 'all' | OfferStatus | 'unavailable';
+
+/** Lojas cuja API confere preço e disponibilidade. */
+const canCheck = (o: Offer) => (o.sourceKey ? /^(AMAZON|SHOPEE):/.test(o.sourceKey) : o.marketplace === 'AMAZON' || o.marketplace === 'SHOPEE');
 
 function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreatingChange: (v: boolean) => void }) {
   const { message, modal } = App.useApp();
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [marketplace, setMarketplace] = useState<Marketplace>();
-  const [status, setStatus] = useState<StatusView>('all');
+  const [params] = useSearchParams();
+  const [status, setStatus] = useState<StatusView>(params.get('situacao') === 'indisponiveis' ? 'unavailable' : 'all');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
   const [editing, setEditing] = useState<Offer>();
@@ -62,9 +67,12 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const filters: OfferFilters = { search: search || undefined, marketplace, status: status === 'all' ? undefined : status, page, size };
+  const filters: OfferFilters = { search: search || undefined, marketplace, page, size,
+    ...(status === 'unavailable' ? { unavailable: true } : { status: status === 'all' ? undefined : status }) };
+  const unavailable = useUnavailableCount().data ?? 0;
   const offers = useOffers(filters);
   const duplicate = useInvalidatingMutation(offersApi.duplicate, [[...offerKeys.all]]);
+  const storeCheck = useInvalidatingMutation(offersApi.storeCheck, [[...offerKeys.all]]);
   const remove = useInvalidatingMutation(offersApi.remove, [[...offerKeys.all]]);
 
   if (offers.isError && problemOf(offers.error)?.code === 'tenant-required') {
@@ -110,8 +118,13 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
       render: (_, o) => (o.coupon ? <Typography.Text code copyable={{ text: o.coupon }}>{o.coupon}</Typography.Text> : '—'),
     },
     {
-      title: 'Situação', key: 'status', width: 110,
-      render: (_, o) => (o.status === 'ACTIVE' ? <Tag color="success">Ativa</Tag> : <Tag>Inativa</Tag>),
+      title: 'Situação', key: 'status', width: 170,
+      render: (_, o) => (o.unavailableReason ? (
+        <>
+          <Tag color="error">Fora das campanhas</Tag>
+          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{o.unavailableReason}</Typography.Text>
+        </>
+      ) : o.status === 'ACTIVE' ? <Tag color="success">Ativa</Tag> : <Tag>Inativa</Tag>),
     },
     {
       title: 'Criada em', key: 'created', width: 130,
@@ -130,6 +143,12 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
               onSuccess: (copy) => { message.success('Oferta duplicada'); setEditing(copy); },
               onError: (e) => void message.error(errorMessage(e)),
             }) },
+            ...(canCheck(o) ? [{ key: 'check', icon: <SyncOutlined />, label: 'Conferir na loja agora', disabled: storeCheck.isPending,
+              onClick: () => storeCheck.mutate(o.id, {
+                onSuccess: (r) => void (r.unavailableReason ? message.warning(r.unavailableReason)
+                  : message.success(`Disponível por ${formatBRL(r.promoPrice)}`)),
+                onError: (e) => void message.error(errorMessage(e)),
+              }) }] : []),
             { key: 'open', icon: <LinkOutlined />, label: <a href={o.productUrl} target="_blank" rel="noopener noreferrer nofollow">Abrir link</a> },
             { type: 'divider' },
             { key: 'delete', danger: true, icon: <DeleteOutlined />, label: 'Excluir', onClick: () => modal.confirm({
@@ -173,8 +192,14 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
                 options={MARKETPLACES.map((m) => ({ value: m.value, label: m.label }))} />
             </Space>
             <Segmented<StatusView> value={status} onChange={(v) => { setStatus(v); setPage(0); }}
-              options={[{ value: 'all', label: 'Todas' }, { value: 'ACTIVE', label: 'Ativas' }, { value: 'INACTIVE', label: 'Inativas' }]} />
+              options={[{ value: 'all', label: 'Todas' }, { value: 'ACTIVE', label: 'Ativas' }, { value: 'INACTIVE', label: 'Inativas' },
+                ...(unavailable > 0 || status === 'unavailable' ? [{ value: 'unavailable' as const, label: `Indisponíveis (${unavailable})` }] : [])]} />
           </Flex>
+          {unavailable > 0 && <Alert type="warning" showIcon style={{ margin: '0 16px 16px' }}
+            message={unavailable === 1 ? '1 oferta saiu das campanhas: o produto acabou na loja.'
+              : `${unavailable} ofertas saíram das campanhas: os produtos acabaram na loja.`}
+            description="Elas não são mais enviadas; a próxima da fila vai no lugar. Se o produto voltar, use “Conferir na loja agora” no menu da oferta."
+            action={status !== 'unavailable' && <Button size="small" onClick={() => { setStatus('unavailable'); setPage(0); }}>Ver ofertas</Button>} />}
           {offers.isError ? (
             <Alert type="error" showIcon style={{ margin: 16 }} message="Não foi possível carregar as ofertas"
               description={errorMessage(offers.error)} action={<Button onClick={() => void offers.refetch()}>Tentar novamente</Button>} />

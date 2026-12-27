@@ -42,7 +42,13 @@ public class CampaignStateService {
             boolean sameSchedule = c.getLastRunAt() != null && !c.getLastRunAt().isBefore(c.getStartAt());
             if (open && sameSchedule && c.getScheduleType() == ScheduleType.RECURRING && c.getNextRunAt() != null
                     && !publications.hasOpenPublications(c.getId())) {
-                c.roundFinished(Instant.now(), props.zone());
+                Instant now = Instant.now();
+                if (publications.wasRoundLostToUnavailableOffers(c.getId(), c.getRunCount())) {
+                    // Nada saiu porque os produtos acabaram: a próxima da fila vai agora, sem esperar o intervalo.
+                    c.postponeTo(c.window(props.zone()).nextOpening(now));
+                } else {
+                    c.roundFinished(now, props.zone());
+                }
             }
         });
         completeIfFinished(campaignId);

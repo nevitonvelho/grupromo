@@ -25,6 +25,8 @@ export interface Offer {
   sourceKey?: string;
   sourceUrl?: string;
   priceCheckedAt?: string;
+  /** Por que saiu das campanhas sozinha: produto esgotado ou que não existe mais na loja. */
+  unavailableReason?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -68,6 +70,8 @@ export interface OfferFilters {
   search?: string;
   marketplace?: Marketplace;
   status?: OfferStatus;
+  /** Só as que saíram das campanhas porque o produto acabou na loja. */
+  unavailable?: boolean;
   page: number;
   size: number;
 }
@@ -184,6 +188,8 @@ export const offersApi = {
   create: (input: OfferInput) => http.post<Offer>('/offers', input).then((r) => r.data),
   update: (id: string, input: OfferInput) => http.put<Offer>(`/offers/${id}`, input).then((r) => r.data),
   duplicate: (id: string) => http.post<Offer>(`/offers/${id}/duplicate`).then((r) => r.data),
+  /** Confere agora na API da loja; a loja pode demorar. */
+  storeCheck: (id: string) => http.post<Offer>(`/offers/${id}/store-check`, null, { timeout: 45_000 }).then((r) => r.data),
   remove: (id: string) => http.delete<void>(`/offers/${id}`),
   categories: () => http.get<string[]>('/offers/categories').then((r) => r.data),
   uploadImage: (file: Blob, name: string) => {
@@ -208,6 +214,12 @@ export const templatesApi = {
 
 export function useOffers(filters: OfferFilters) {
   return useQuery({ queryKey: offerKeys.list(filters), queryFn: () => offersApi.list(filters), placeholderData: keepPreviousData });
+}
+
+/** Quantas ofertas saíram das campanhas porque o produto acabou na loja. */
+export function useUnavailableCount() {
+  const filters: OfferFilters = { unavailable: true, page: 0, size: 1 };
+  return useQuery({ queryKey: offerKeys.list(filters), queryFn: () => offersApi.list(filters), select: (p) => p.total, refetchInterval: 60_000 });
 }
 
 export function useCategories() {

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/authStore';
 import type { Me } from '@/features/auth/api/types';
 import { campaignsApi, type CampaignSummary, type Publication } from '@/features/campaigns/api/campaignsApi';
+import { offersApi } from '@/features/offers/api/offersApi';
 import { reportsApi, type PublicationReport } from '@/features/reports/reportsApi';
 import { capacityApi, type Capacity } from '@/features/whatsapp/api/capacityApi';
 import { whatsappApi, type WhatsAppInstance } from '@/features/whatsapp/api/whatsappApi';
@@ -19,6 +20,7 @@ const capacity = { level: 'OK', maxPerHour: 30, maxPerDay: 200, ready: 2, active
 it('resume o dia, mostra o próximo envio e as últimas ofertas', async () => {
   useAuthStore.setState({ user: { name: 'Neviton Velho', tenant: { id: 't' } } as unknown as Me });
   vi.spyOn(whatsappApi, 'list').mockResolvedValue([instance]);
+  vi.spyOn(offersApi, 'list').mockResolvedValue({ items: [], total: 0, page: 0, size: 1 });
   vi.spyOn(capacityApi, 'get').mockResolvedValue(capacity);
   vi.spyOn(campaignsApi, 'list').mockResolvedValue({ items: [campaign, { ...campaign, id: 'p', name: 'Pausada', status: 'PAUSED' }], total: 2, page: 0, size: 100 });
   vi.spyOn(campaignsApi, 'publications').mockResolvedValue({ items: [{ id: 'x', offerTitle: 'Fone', groupName: '#10 Puagro', instanceName: 'Niuton',
@@ -38,9 +40,10 @@ it('resume o dia, mostra o próximo envio e as últimas ofertas', async () => {
 
 it('lista o que precisa de ação e ignora a pausa feita pelo cliente', () => {
   const items = attentionItems({
-    instances: [{ ...instance, status: 'DISCONNECTED' }], failedToday: 2, capacity: { ...capacity, level: 'NO_RESERVE' },
+    instances: [{ ...instance, status: 'DISCONNECTED' }], failedToday: 2, unavailableOffers: 3, capacity: { ...capacity, level: 'NO_RESERVE' },
     campaigns: [{ ...campaign, status: 'PAUSED' }, { ...campaign, id: 'r', status: 'PAUSED', pauseReason: 'Número restringido.' }],
   });
-  expect(items.map((i) => i.key)).toEqual(['i', 'r', 'failed', 'capacity']);
+  expect(items.map((i) => i.key)).toEqual(['i', 'r', 'unavailable', 'failed', 'capacity']);
+  expect(items[2]?.text).toBe('3 ofertas saíram das campanhas: produto indisponível na loja.');
   expect(attentionItems({ failedToday: 0 })).toEqual([]);
 });

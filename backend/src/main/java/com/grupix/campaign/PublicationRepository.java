@@ -74,6 +74,15 @@ public interface PublicationRepository extends JpaRepository<Publication, UUID>,
                                                               com.grupix.campaign.PublicationStatus.PROCESSING)""")
     boolean hasOpenPublications(@Param("campaignId") UUID campaignId);
 
+    /** Rodada só com canceladas, ao menos uma por produto que não existe mais ou esgotou na loja. */
+    @Query("""
+            select count(p) > 0 from Publication p
+             where p.campaignId = :campaignId and p.runNumber = :run
+               and exists (select 1 from Offer o where o.id = p.offerId and o.unavailableReason is not null)
+               and not exists (select 1 from Publication e where e.campaignId = p.campaignId and e.runNumber = p.runNumber
+                               and e.status <> com.grupix.campaign.PublicationStatus.CANCELLED)""")
+    boolean wasRoundLostToUnavailableOffers(@Param("campaignId") UUID campaignId, @Param("run") int run);
+
     @Query("""
             select count(p) > 0 from Publication p
              where p.groupId = :groupId and p.offerId = :offerId

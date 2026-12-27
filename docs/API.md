@@ -112,6 +112,7 @@ de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/PO
 | DELETE | `/api/v1/integrations/{loja}` | administrador | Desconecta e apaga as credenciais; as ofertas continuam |
 | GET | `/api/v1/integrations/{loja}/products` | usuário de empresa | Busca (`q` = palavras ou link completo do produto, `page` 1–10) |
 | POST | `/api/v1/integrations/{loja}/products/import` | usuário de empresa | `{key}` → dados para o formulário de oferta, com o link de afiliado e a foto já salva. Não cadastra a oferta |
+| POST | `/api/v1/offers/{id}/store-check` | usuário de empresa | Confere agora na API da loja (Amazon, Shopee): atualiza o preço, desativa com `unavailableReason` ou reativa se o produto voltou. `store-check-unsupported` 422. `GET /offers?unavailable=true` lista as que saíram das campanhas |
 | POST | `/webhooks/evolution/{id}` | segredo do número | Somente rede interna (Evolution → backend) |
 | GET | `/actuator/health/liveness` · `/readiness` | rede interna | Probes |
 

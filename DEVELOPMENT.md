@@ -364,7 +364,7 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   carregado sob demanda), próximos envios, últimas ofertas enviadas e uso dos números. Sem endpoint novo.
 - O detalhe da situação da plataforma aparece só para usuários sem empresa; os demais veem o indicador no topo.
 
-## Integração com Amazon e Shopee (V22, 27/12/2026, pedido do cliente) 🟡 (falta teste com credenciais reais)
+## Integração com Amazon e Shopee (V22, 27/12/2026, pedido do cliente)
 - Cada empresa conecta a própria conta em **Configurações → Lojas** (só administradores). O pacote `store` testa as
   credenciais na loja antes de salvar; o segredo fica cifrado (AES-256-GCM, `CREDENTIALS_KEY`, preso à empresa e à loja).
 - **Ofertas → Buscar nas lojas**: busca por palavras ou link e abre o formulário preenchido, com link de afiliado e foto,
@@ -373,4 +373,10 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   contas com 10 vendas qualificadas em 30 dias.
 - **Shopee:** Affiliate Open API do Brasil (GraphQL assinado com SHA-256). O preço é o menor entre as variações.
 - As consultas usam o limite da conta de cada empresa; no painel, até 60 por minuto.
-- Fora do escopo por enquanto: atualizar preços de ofertas já cadastradas por essas APIs; links encurtados na busca.
+- **Conferência antes do envio (V23, pedido do cliente):** `OfferStoreChecker` consulta a API logo antes de cada publicação
+  (uma consulta vale 10 min, para os vários grupos) e atualiza o preço. Produto que não existe mais ou esgotou: a oferta é
+  desativada com `unavailable_reason`, a publicação é cancelada e a próxima da fila segue. Se a rodada inteira se perder
+  assim, a seguinte começa na hora. Avisos em Ofertas e na Visão geral; “Conferir na loja agora” reativa se o produto voltou.
+- Loja sem resposta: envia com o último preço se ele tem menos de 24 h; senão, tenta de novo mais tarde e falha com o motivo.
+- Só vale para Amazon e Shopee conectadas. Mercado Livre continua com a conferência pela extensão.
+- Fora do escopo por enquanto: links encurtados na busca.

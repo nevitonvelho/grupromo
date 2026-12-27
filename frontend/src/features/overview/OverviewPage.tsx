@@ -13,6 +13,7 @@ import { StatTile } from '@/shared/components/StatTile';
 import { useAuthStore } from '@/features/auth/authStore';
 import { campaignKeys, campaignsApi, upcomingRuns, useCampaigns, type CampaignSummary } from '@/features/campaigns/api/campaignsApi';
 import { nextRunLabel } from '@/features/campaigns/components/statusMeta';
+import { useUnavailableCount } from '@/features/offers/api/offersApi';
 import { MediaImage } from '@/features/offers/components/MediaImage';
 import { toBuckets, usePublicationReport } from '@/features/reports/reportsApi';
 import { SystemStatusCard } from '@/features/system/components/SystemStatusCard';
@@ -54,6 +55,8 @@ function TenantOverview() {
     queryKey: campaignKeys.publicationList(RECENT), queryFn: () => campaignsApi.publications(RECENT), refetchInterval: 30_000,
   });
 
+  const unavailable = useUnavailableCount();
+
   const days = report.data?.days ?? [];
   const today = days.at(-1);
   const yesterday = days.at(-2);
@@ -63,7 +66,8 @@ function TenantOverview() {
   const connected = instances.data?.filter((i) => i.status === 'CONNECTED').length;
   const c = capacity.data;
   const ready = instances.isSuccess && capacity.isSuccess && scheduled.isSuccess && report.isSuccess;
-  const attention = attentionItems({ instances: instances.data, capacity: c, campaigns, failedToday: today?.failed ?? 0 });
+  const attention = attentionItems({ instances: instances.data, capacity: c, campaigns, failedToday: today?.failed ?? 0,
+    unavailableOffers: unavailable.data });
   const anySent = days.some((d) => d.sent + d.failed + d.cancelled > 0);
 
   return (

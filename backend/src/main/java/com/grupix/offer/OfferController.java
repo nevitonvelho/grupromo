@@ -44,10 +44,11 @@ public class OfferController {
                           @RequestParam(required = false) Marketplace marketplace,
                           @RequestParam(required = false) OfferStatus status,
                           @RequestParam(required = false) String category,
+                          @RequestParam(defaultValue = "false") boolean unavailable,
                           @RequestParam(defaultValue = "0") int page,
                           @RequestParam(defaultValue = "20") int size) {
         return service.list(CurrentUser.requireTenantId(),
-                new OfferService.Filter(search, marketplace, status, category), page, size);
+                new OfferService.Filter(search, marketplace, status, category, unavailable), page, size);
     }
 
     @GetMapping("/marketplaces")

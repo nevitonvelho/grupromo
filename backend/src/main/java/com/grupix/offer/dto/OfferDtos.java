@@ -71,13 +71,13 @@ public final class OfferDtos {
                                 BigDecimal promoPrice, Integer discountPercent, String coupon, String productUrl,
                                 Marketplace marketplace, String marketplaceLabel, String category, UUID imageId,
                                 OfferStatus status, String sourceKey, String sourceUrl, Instant priceCheckedAt,
-                                Instant createdAt, Instant updatedAt) {
+                                String unavailableReason, Instant createdAt, Instant updatedAt) {
 
         public static OfferResponse of(Offer o) {
             return new OfferResponse(o.getId(), o.getTitle(), o.getDescription(), o.getOriginalPrice(),
                     o.getPromoPrice(), o.discountPercent(), o.getCoupon(), o.getProductUrl(), o.getMarketplace(),
                     o.getMarketplace().label(), o.getCategory(), o.getImageId(), o.getStatus(), o.getSourceKey(),
-                    o.getSourceUrl(), o.getPriceCheckedAt(), o.getCreatedAt(),
+                    o.getSourceUrl(), o.getPriceCheckedAt(), o.getUnavailableReason(), o.getCreatedAt(),
                     o.getUpdatedAt());
         }
     }

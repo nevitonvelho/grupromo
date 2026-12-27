@@ -1,9 +1,11 @@
 package com.grupix.campaign;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -29,6 +31,9 @@ import com.grupix.integration.evolution.EvolutionException;
 import com.grupix.integration.evolution.EvolutionModels.GroupInfo;
 import com.grupix.integration.evolution.EvolutionModels.GroupMembers;
 import com.grupix.integration.evolution.EvolutionModels.GroupRole;
+import com.grupix.store.ShopeeAffiliateClient;
+import com.grupix.store.StoreException;
+import com.grupix.store.StoreProduct;
 import com.grupix.support.IntegrationTest;
 import com.grupix.support.TestApi;
 import com.grupix.support.TestApi.Account;
@@ -41,6 +46,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,6 +72,7 @@ class CampaignIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired EvolutionApiClient evolution;
+    @Autowired ShopeeAffiliateClient shopee;
     @Autowired JdbcTemplate jdbc;
     @Autowired StringRedisTemplate redis;
     @Autowired CampaignPlanner planner;
@@ -912,6 +919,87 @@ class CampaignIntegrationTest {
         runUntilQueued().forEach(processor::process);
         verify(evolution).sendImage(anyString(), eq("2@g.us"), sent.capture(), eq("image/png"), eq("oferta.png"), anyString());
         assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(sent.getValue())).getWidth()).isEqualTo(300);
+    }
+
+    @Test
+    void storeIsCheckedBeforeSendingAndMissingProductGivesWayToTheNextInQueue() throws Exception {
+        when(evolution.sendText(anyString(), anyString(), anyString())).thenReturn("WA");
+        doNothing().when(shopee).verify(any());
+        mvc.perform(auth(put("/api/v1/integrations/SHOPEE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credentialId\":\"12345678\",\"secret\":\"s\"}")).andExpect(status().isOk());
+        String gone = shopeeOffer("Sumiu", 1);
+        String changed = shopeeOffer("Mudou", 2);
+        when(shopee.find(any(), eq("SHOPEE:9:1"))).thenReturn(Optional.empty());
+        when(shopee.find(any(), eq("SHOPEE:9:2"))).thenReturn(Optional.of(shopeeProduct(2, "79.90")));
+
+        Map<String, Object> b = body(List.of(gone, changed), List.of(groupIds.get("Grupo Um"), groupIds.get("Grupo Dois")),
+                List.of(instanceA));
+        b.put("scheduleType", "RECURRING");
+        b.put("repeatEveryMinutes", 60);
+        b.put("offersPerRun", 1);
+        b.put("mixOffers", false);
+        String id = createCampaign(b, 201).at("/summary/id").asText();
+        assertThat(round(id)).containsExactly("Sumiu", "Sumiu");
+        sendAll(id);
+        verify(evolution, never()).sendText(anyString(), anyString(), anyString());
+        assertThat(find(publications("campaignId=" + id), "CANCELLED").get("errorMessage").asText())
+                .contains("não existe mais na Shopee");
+        JsonNode missing = read(mvc.perform(auth(get("/api/v1/offers?unavailable=true"))));
+        assertThat(missing.get("total").asInt()).isEqualTo(1);
+        assertThat(missing.at("/items/0/status").asText()).isEqualTo("INACTIVE");
+        // A rodada não rendeu nada: a próxima da fila sai já, sem esperar 60 min
+        JsonNode s = read(mvc.perform(auth(get("/api/v1/campaigns/" + id))));
+        assertThat(Instant.parse(s.at("/summary/nextRunAt").asText())).isBeforeOrEqualTo(Instant.now());
+
+        // A próxima vai com o preço da loja, consultada uma vez só para os dois grupos
+        assertThat(round(id)).containsExactly("Mudou", "Mudou");
+        sendAll(id);
+        verify(evolution, times(2)).sendText(anyString(), anyString(), org.mockito.ArgumentMatchers.contains("*R$ 79,90*"));
+        verify(shopee, times(1)).find(any(), eq("SHOPEE:9:2"));
+
+        // O produto voltou: conferir na tela reativa a oferta
+        when(shopee.find(any(), eq("SHOPEE:9:1"))).thenReturn(Optional.of(shopeeProduct(1, "50.00")));
+        JsonNode back = read(mvc.perform(auth(post("/api/v1/offers/" + gone + "/store-check"))).andExpect(status().isOk()));
+        assertThat(back.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(back.hasNonNull("unavailableReason")).isFalse();
+        assertThat(back.get("promoPrice").decimalValue()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void withoutStoreAnswerSendsOnlyWithARecentPrice() throws Exception {
+        doNothing().when(shopee).verify(any());
+        mvc.perform(auth(put("/api/v1/integrations/SHOPEE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credentialId\":\"12345678\",\"secret\":\"s\"}")).andExpect(status().isOk());
+        when(shopee.find(any(), anyString())).thenThrow(new StoreException(StoreException.Reason.UNAVAILABLE, "Fora do ar."));
+        String recent = shopeeOffer("Recente", 3);
+        String old = shopeeOffer("Antiga", 4);
+        jdbc.update("update offers set price_checked_at = now() - interval '30 hours' where id = ?::uuid", old);
+        Map<String, Object> b = body(List.of(old, recent), List.of(groupIds.get("Grupo Um")), List.of(instanceA));
+        String id = createCampaign(b, 201).at("/summary/id").asText();
+        planner.tick(Instant.now());
+        sendAll(id);
+        verify(evolution, times(1)).sendText(anyString(), anyString(), org.mockito.ArgumentMatchers.contains("Recente"));
+        JsonNode waiting = find(publications("campaignId=" + id), "PENDING");
+        assertThat(waiting.get("offerTitle").asText()).isEqualTo("Antiga");
+        assertThat(waiting.get("errorMessage").asText()).contains("Não foi possível conferir o preço");
+        assertThat(jdbc.queryForObject("select status from offers where id = ?::uuid", String.class, old)).isEqualTo("ACTIVE");
+    }
+
+    /** Conferida há 1 h: precisa de nova consulta antes do envio, mas o preço ainda é recente. */
+    private String shopeeOffer(String title, int item) throws Exception {
+        Map<String, Object> o = offer(title, null, "99.90", "ACTIVE");
+        o.put("productUrl", "https://s.shopee.com.br/x" + item);
+        o.put("sourceKey", "SHOPEE:9:" + item);
+        o.put("sourceUrl", "https://shopee.com.br/product/9/" + item);
+        String id = read(mvc.perform(auth(post("/api/v1/offers")).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(o))).andExpect(status().isCreated())).get("id").asText();
+        jdbc.update("update offers set price_checked_at = now() - interval '1 hour' where id = ?::uuid", id);
+        return id;
+    }
+
+    private static StoreProduct shopeeProduct(int item, String price) {
+        return new StoreProduct("SHOPEE:9:" + item, "Produto", new java.math.BigDecimal(price), null, null, null, true, null,
+                "https://shopee.com.br/product/9/" + item, "https://s.shopee.com.br/x" + item, null, null);
     }
 
     private static JsonNode find(JsonNode page, String status) {

@@ -42,7 +42,8 @@ public class OfferService {
         this.audit = audit;
     }
 
-    public record Filter(String search, Marketplace marketplace, OfferStatus status, String category) {
+    public record Filter(String search, Marketplace marketplace, OfferStatus status, String category,
+                         boolean unavailable) {
     }
 
     @Transactional(readOnly = true)
@@ -61,6 +62,9 @@ public class OfferService {
         }
         if (filter.status() != null) {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), filter.status()));
+        }
+        if (filter.unavailable()) {
+            spec = spec.and((root, q, cb) -> cb.isNotNull(root.get("unavailableReason")));
         }
         if (filter.category() != null && !filter.category().isBlank()) {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("category"), filter.category().strip()));
@@ -147,6 +151,12 @@ public class OfferService {
      */
     @Transactional
     public PriceCheckResponse checkPrice(UUID tenantId, UUID userId, UUID id, PriceCheckRequest r) {
+        return checkPrice(tenantId, userId, id, r, "O produto está esgotado ou indisponível na loja.");
+    }
+
+    /** {@code userId} vazio: conferência automática, antes do envio. */
+    @Transactional
+    public PriceCheckResponse checkPrice(UUID tenantId, UUID userId, UUID id, PriceCheckRequest r, String unavailableReason) {
         Offer offer = find(tenantId, id);
         ProductSource source = ProductSource.of(r.sourceKey(), r.sourceUrl());
         if (source != null) {
@@ -157,9 +167,10 @@ public class OfferService {
         Instant now = Instant.now();
         if (!r.isAvailable()) {
             boolean deactivated = offer.getStatus() == OfferStatus.ACTIVE;
-            offer.markUnavailable(now);
+            offer.markUnavailable(unavailableReason, now);
             if (deactivated) {
-                audit.record(tenantId, userId, "OFFER_UNAVAILABLE", "offer", id, Map.of("title", offer.getTitle()));
+                audit.record(tenantId, userId, "OFFER_UNAVAILABLE", "offer", id,
+                        Map.of("title", offer.getTitle(), "reason", unavailableReason));
             }
             return new PriceCheckResponse(OfferResponse.of(offer), oldPromo, oldOriginal, false, deactivated);
         }

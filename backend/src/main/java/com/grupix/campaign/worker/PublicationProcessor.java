@@ -28,6 +28,7 @@ import com.grupix.media.MediaService.StoredMedia;
 import com.grupix.offer.Offer;
 import com.grupix.offer.OfferRepository;
 import com.grupix.offer.OfferStatus;
+import com.grupix.store.OfferStoreChecker;
 import com.grupix.template.MessageRenderer;
 import com.grupix.template.TemplateService;
 import com.grupix.tenant.Tenant;
@@ -41,6 +42,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -55,6 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Envia uma publicação. Etapas:
  * <ol>
  *   <li>reivindica a publicação (PENDING → PROCESSING, compare-and-set no banco);</li>
+ *   <li>confere o preço e a disponibilidade na API da loja, se a empresa a conectou;</li>
  *   <li>confere oferta, grupo, janela de horário, repetição recente e números restringidos;</li>
  *   <li>escolhe o número: entre os conectados e autorizados no grupo, o que menos enviou hoje e está
  *       livre agora; após falha técnica, prefere outro (nunca por causa de restrição);</li>
@@ -84,6 +87,7 @@ public class PublicationProcessor {
     private final ImageProcessor images;
     private final TenantRepository tenants;
     private final EvolutionApiClient evolution;
+    private final OfferStoreChecker storeChecker;
     private final SendThrottle throttle;
     private final PublishingProperties props;
     private final TransactionTemplate tx;
@@ -92,7 +96,7 @@ public class PublicationProcessor {
                                 CampaignRepository campaigns, CampaignStateService campaignState, OfferRepository offers,
                                 WhatsAppGroupRepository groups, GroupSenderRepository senders,
                                 WhatsAppInstanceRepository instances, MediaService media, ImageProcessor images,
-                                TenantRepository tenants, EvolutionApiClient evolution,
+                                TenantRepository tenants, EvolutionApiClient evolution, OfferStoreChecker storeChecker,
                                 SendThrottle throttle, PublishingProperties props,
                                 PlatformTransactionManager transactionManager) {
         this.publications = publications;
@@ -107,6 +111,7 @@ public class PublicationProcessor {
         this.images = images;
         this.tenants = tenants;
         this.evolution = evolution;
+        this.storeChecker = storeChecker;
         this.throttle = throttle;
         this.props = props;
         this.tx = new TransactionTemplate(transactionManager);
@@ -126,7 +131,15 @@ public class PublicationProcessor {
         }
         SendJob job;
         try {
-            job = tx.execute(s -> prepare(publicationId, now));
+            // Fora de transação: a loja pode demorar a responder.
+            Optional<String> hold = checkStore(publicationId, now);
+            job = tx.execute(s -> {
+                if (hold.isPresent()) {
+                    retryOrFail(publications.findById(publicationId).orElseThrow(), null, hold.get(), now);
+                    return null;
+                }
+                return prepare(publicationId, now);
+            });
         } catch (RuntimeException ex) {
             log.error("Falha ao preparar a publicação {}", publicationId, ex);
             tx.executeWithoutResult(s -> publications.findById(publicationId).ifPresent(p -> {
@@ -163,6 +176,15 @@ public class PublicationProcessor {
         finish(publicationId);
     }
 
+    /** Preço e disponibilidade do momento; vazio = pode seguir (a oferta já ficou atualizada ou desativada). */
+    private Optional<String> checkStore(UUID publicationId, Instant now) {
+        Publication p = publications.findById(publicationId).orElseThrow();
+        if (p.getOfferId() == null || !campaigns.findById(p.getCampaignId()).orElseThrow().window(props.zone()).isOpen(now)) {
+            return Optional.empty();
+        }
+        return offers.findById(p.getOfferId()).flatMap(storeChecker::beforeSending);
+    }
+
     /** Aplica o formato escolhido pela empresa; se não der, envia a imagem original. */
     private ProcessedImage formatImage(SendJob job) {
         try {
@@ -186,7 +208,8 @@ public class PublicationProcessor {
             return cancel(p, "A oferta foi excluída.");
         }
         if (offer.getStatus() != OfferStatus.ACTIVE) {
-            return cancel(p, "A oferta foi desativada.");
+            return cancel(p, offer.getUnavailableReason() == null ? "A oferta foi desativada."
+                    : offer.getUnavailableReason() + " Não enviamos e seguimos para a próxima da fila.");
         }
         WhatsAppGroup group = p.getGroupId() == null ? null : groups.findById(p.getGroupId()).orElse(null);
         if (group == null) {

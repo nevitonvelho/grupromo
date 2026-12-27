@@ -70,6 +70,10 @@ public class Offer implements Persistable<UUID> {
     @Column(name = "price_checked_at")
     private Instant priceCheckedAt;
 
+    /** Preenchido quando a oferta saiu das campanhas sozinha; vazio se foi o usuário que desativou. */
+    @Column(name = "unavailable_reason", length = 200)
+    private String unavailableReason;
+
     @Column(name = "created_by", updatable = false)
     private UUID createdBy;
 
@@ -118,13 +122,18 @@ public class Offer implements Persistable<UUID> {
     }
 
     /** Produto esgotado ou indisponível na loja: a oferta sai das campanhas. */
-    public void markUnavailable(Instant now) {
+    public void markUnavailable(String reason, Instant now) {
+        // Já desativada pelo usuário: continua sendo escolha dele.
+        if (this.status == OfferStatus.ACTIVE || this.unavailableReason != null) {
+            this.unavailableReason = reason;
+        }
         this.status = OfferStatus.INACTIVE;
         this.priceCheckedAt = now;
     }
 
     public void reactivate() {
         this.status = OfferStatus.ACTIVE;
+        this.unavailableReason = null;
     }
 
     public void update(String title, String description, BigDecimal originalPrice, BigDecimal promoPrice,
@@ -140,6 +149,9 @@ public class Offer implements Persistable<UUID> {
         this.category = category;
         this.imageId = imageId;
         this.status = status;
+        if (status == OfferStatus.ACTIVE) {
+            this.unavailableReason = null;
+        }
     }
 
     /** Percentual de desconto arredondado para baixo; {@code null} sem preço original. */
@@ -225,6 +237,10 @@ public class Offer implements Persistable<UUID> {
 
     public String getSourceUrl() {
         return sourceUrl;
+    }
+
+    public String getUnavailableReason() {
+        return unavailableReason;
     }
 
     public Instant getPriceCheckedAt() {
