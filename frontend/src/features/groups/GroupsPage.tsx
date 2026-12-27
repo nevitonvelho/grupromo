@@ -10,11 +10,11 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { PageHeader } from '@/shared/components/PageHeader';
 import { errorMessage, problemOf } from '@/shared/api/http';
-import { formatPhone } from '@/features/whatsapp/api/whatsappApi';
 import {
   groupKeys, groupsApi, useGroupMutation, useGroups, useSyncOverview, type Group, type GroupChanges, type GroupFilters,
 } from './api/groupsApi';
 import { AVAILABILITY_META } from './components/availabilityMeta';
+import { SenderTags } from './components/SenderTags';
 import { SyncStatusBar } from './components/SyncStatusBar';
 
 dayjs.extend(relativeTime);
@@ -150,22 +150,7 @@ export function GroupsPage() {
     {
       title: 'Números',
       key: 'senders',
-      render: (_, g) => (
-        <Flex gap={4} wrap>
-          {g.senders.map((s) => (
-            <Tooltip key={s.instanceId} title={
-              s.status === 'REMOVED' ? 'Este número não participa mais do grupo.'
-                : [formatPhone(s.phoneNumber), s.role !== 'MEMBER' ? 'administrador do grupo' : 'participante',
-                  s.instanceStatus !== 'CONNECTED' ? 'número desconectado' : undefined].filter(Boolean).join(' · ')
-            }>
-              <Tag color={s.status === 'REMOVED' ? undefined : s.canSend ? 'green' : 'orange'}
-                style={{ textDecoration: s.status === 'REMOVED' ? 'line-through' : undefined, marginInlineEnd: 0 }}>
-                {s.instanceName ?? 'Número'}{s.role !== 'MEMBER' && s.status === 'ACTIVE' ? ' · admin' : ''}
-              </Tag>
-            </Tooltip>
-          ))}
-        </Flex>
-      ),
+      render: (_, g) => <SenderTags senders={g.senders} />,
     },
     {
       title: 'Participantes',
@@ -254,7 +239,7 @@ export function GroupsPage() {
               <Input.Search allowClear placeholder="Pesquisar por nome ou identificador" style={{ width: 300 }}
                 value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
               {instances.length > 1 && (
-                <Select allowClear placeholder="Todos os números" style={{ width: 200 }} value={instanceId}
+                <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="Todos os números" style={{ width: 200 }} value={instanceId}
                   onChange={(v) => { setInstanceId(v); setPage(0); }}
                   options={instances.map((i) => ({ value: i.instanceId, label: i.instanceName }))} />
               )}

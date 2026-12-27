@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
@@ -61,5 +62,24 @@ describe('GroupsPage', () => {
     await waitFor(() => expect(sync).toHaveBeenCalledWith('i1'));
     expect(await screen.findByText(/buscando os grupos no WhatsApp/)).toBeInTheDocument();
     expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it('resume muitos números em uma linha e abre a lista para atualizar um deles', async () => {
+    const many = Array.from({ length: 12 }, (_, n) => ({ ...overview('DONE').instances[0]!, instanceId: `i${n}`, instanceName: `Número ${n}`,
+      ...(n === 7 ? { syncStatus: 'FAILED' as const, syncError: 'O WhatsApp não respondeu.' } : {}) }));
+    vi.spyOn(groupsApi, 'syncStatus').mockResolvedValue({ instances: many, totalGroups: 1, activeGroups: 1 });
+    vi.spyOn(groupsApi, 'list').mockResolvedValue({ total: 1, page: 0, size: 20, items: [{ ...groups[0]!,
+      senders: many.map((m, n) => ({ ...sender, instanceId: m.instanceId, instanceName: m.instanceName, priority: n })) }] });
+    const sync = vi.spyOn(groupsApi, 'sync').mockResolvedValue({ instances: many, totalGroups: 1, activeGroups: 1 });
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText(/Não foi possível buscar os grupos de/)).toHaveTextContent('Número 7');
+    expect(screen.queryByText('O WhatsApp não respondeu.')).not.toBeInTheDocument();
+    expect(await screen.findByText('+10')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Ver números/ }));
+    expect(await screen.findByText('O WhatsApp não respondeu.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Atualizar grupos de Número 7' }));
+    await waitFor(() => expect(sync).toHaveBeenCalledWith('i7'));
   });
 });
