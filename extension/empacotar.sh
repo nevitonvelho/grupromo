@@ -9,8 +9,11 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT" "$TMP/grupromo-extensao"
 cp -R manifest.json background.js assets batch lib page panel "$TMP/grupromo-extensao/"
-rm -f "$OUT/grupromo-extensao.zip"
-(cd "$TMP" && zip -qrX grupromo-extensao.zip grupromo-extensao)
+if command -v zip >/dev/null; then
+  (cd "$TMP" && zip -qrX grupromo-extensao.zip grupromo-extensao)
+else
+  (cd "$TMP" && python3 -m zipfile -c grupromo-extensao.zip grupromo-extensao)
+fi
 install -m 644 "$TMP/grupromo-extensao.zip" "$OUT/grupromo-extensao.zip"
 printf '{ "version": "%s" }\n' "$VERSION" > ../frontend/src/features/settings/extension.json
 echo "Extensão $VERSION empacotada em frontend/public/downloads/grupromo-extensao.zip"

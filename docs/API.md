@@ -47,7 +47,7 @@
 extensão troca esse token em `POST /api/v1/extension/token` (`{token}` no corpo) por um access token
 de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/POST /offers`,
 `GET /offers/categories`, `GET /offers/by-source?key=`, `GET /offers/price-check?olderThanHours=&limit=`,
-`POST /offers/{id}/price` (`{available, promoPrice, originalPrice, reactivate, sourceKey, sourceUrl}`), `POST /media`, `GET /media/{id}`, `GET /campaigns` e
+`POST /offers/{id}/price` (`{available, promoPrice, originalPrice, reactivate, sourceKey, sourceUrl}`), `GET /integrations/{loja}/products`, `POST /media`, `GET /media/{id}`, `GET /campaigns` e
 `POST /campaigns/{id}/offers`; qualquer outra rota responde 403. `POST /api/v1/extension/logout`
 (`{token}`) desconecta. No painel: `GET /api/v1/extension/sessions` e
 `DELETE /api/v1/extension/sessions/{id}`. Token inválido ou revogado → 401 `extension-session-expired`.

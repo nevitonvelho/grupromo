@@ -378,5 +378,7 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   desativada com `unavailable_reason`, a publicação é cancelada e a próxima da fila segue. Se a rodada inteira se perder
   assim, a seguinte começa na hora. Avisos em Ofertas e na Visão geral; “Conferir na loja agora” reativa se o produto voltou.
 - Loja sem resposta: envia com o último preço se ele tem menos de 24 h; senão, tenta de novo mais tarde e falha com o motivo.
+- **Extensão 1.4:** com a loja conectada, o link de afiliado sai pela API (conta da empresa); sem conexão ou com falha, vale
+  o modo anterior (tag ou ID dos ajustes). Mercado Livre não muda.
 - Só vale para Amazon e Shopee conectadas. Mercado Livre continua com a conferência pela extensão.
 - Fora do escopo por enquanto: links encurtados na busca.

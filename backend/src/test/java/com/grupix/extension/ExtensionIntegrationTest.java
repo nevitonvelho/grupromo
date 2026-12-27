@@ -57,6 +57,12 @@ class ExtensionIntegrationTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.marketplace").value("AMAZON"));
         // Fora do escopo: grupos, números, usuários, campanhas (editar) e as próprias sessões
+        // Consulta o produto na loja conectada, mas não vê nem altera as conexões
+        mvc.perform(get("/api/v1/integrations/AMAZON/products").param("q", "https://www.amazon.com.br/dp/B0ABCDEFGH")
+                .header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("store-not-connected"));
+        mvc.perform(get("/api/v1/integrations").header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/integrations/AMAZON").header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/groups").header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/whatsapp/instances").header(HttpHeaders.AUTHORIZATION, bearer))
             .andExpect(status().isForbidden());

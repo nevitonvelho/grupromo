@@ -21,6 +21,8 @@ fica em Configurações → Extensão do navegador.
 1. Abra a página de um produto. O painel lê o título, o preço atual, o preço "de" (se houver) e a imagem.
 2. Confira e ajuste os campos. Cupom e categoria são opcionais.
 3. **Link de afiliado:**
+   - **Loja conectada no Grupromo** (Configurações → Lojas; Amazon e Shopee): gerado pela API, com a conta da empresa. Se a
+     loja não estiver conectada ou a API falhar, vale o modo de cada loja abaixo.
    - **Amazon:** gerado com a sua tag de associado (configure uma vez em *Ajustes de afiliado*).
    - **Shopee:** gerado com o seu ID de afiliado, no formato longo `s.shopee.com.br/an_redir`. Teste um link
      antes de divulgar.
@@ -54,7 +56,7 @@ duplicar.
 - A senha não é guardada. O login gera um **token da extensão** (30 dias, renovado com o uso) guardado só no
   armazenamento local da extensão.
 - Cada chamada usa um access token de 15 minutos com escopo `extension`. Esse token só acessa ofertas,
-  imagens e campanhas (listar e incluir oferta), nunca grupos, números, usuários ou configurações.
+  imagens, campanhas (listar e incluir oferta) e a consulta de produtos nas lojas conectadas, nunca credenciais, grupos, números, usuários ou configurações.
 - Em **Configurações → Extensão do navegador**, no painel, você vê os navegadores conectados e pode
   desconectá-los. Trocar a senha ou desativar o usuário também desconecta todos.
 - A extensão só lê a página quando o painel está aberto. Não lê cookies nem envia o HTML da página. A imagem

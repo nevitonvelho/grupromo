@@ -242,8 +242,57 @@ function linkStatus(text, fallback = false) {
   }
 }
 
+/**
+ * Link pela conta da loja conectada no Grupromo. Devolve `true` se gerou; senão, um aviso para mostrar junto do
+ * link gerado do jeito de sempre (vazio quando a loja só não está conectada).
+ */
+async function linkFromStore(seq) {
+  const store = STORE_LABEL[current.store];
+  linkStatus(`Gerando o link pela sua conta da ${store}…`);
+  let product;
+  try {
+    const page = await api(`/api/v1/integrations/${current.store}/products?q=${encodeURIComponent(current.source.url)}`, { timeout: 45000 });
+    product = page.items[0];
+  } catch (error) {
+    if (seq !== collectSeq || handleAuth(error)) return true;
+    return error.code === 'store-not-connected' ? '' : `A integração com a ${store} falhou: ${error.message}`;
+  }
+  if (seq !== collectSeq) return true;
+  if (!product?.affiliateUrl) {
+    return `A API da ${store} não encontrou este produto: a oferta pode sair das campanhas na hora do envio.`;
+  }
+  if ($('link').value.trim()) return true; // colado enquanto a loja respondia
+  $('link').value = product.affiliateUrl;
+  const price = parsePrice(product.price);
+  if (price && !$('price').value.trim()) {
+    $('price').value = formatPrice(price);
+    updateDiscount();
+  }
+  const differs = price && price !== parsePrice($('price').value);
+  linkStatus(`Link de afiliado gerado pela sua conta da ${store}.${differs
+    ? ` Na API o preço é R$ ${formatPrice(price)}: é ele que vale na hora do envio.` : ''}`);
+  return true;
+}
+
 async function autoLink(seq) {
   $('gen-link').hidden = current.store !== 'MERCADO_LIVRE';
+  if (current.store !== 'MERCADO_LIVRE' && current.source) {
+    const result = await linkFromStore(seq);
+    if (result === true) return;
+    localLink();
+    if (result) $('link-status').prepend(`${result} `);
+    return;
+  }
+  if (current.store === 'MERCADO_LIVRE') await generateMeli(seq);
+  else localLink();
+}
+
+/** Sem a integração: monta o link com a tag ou o ID salvos nos ajustes. */
+function localLink() {
+  if ($('link').value.trim()) {
+    linkStatus('');
+    return;
+  }
   if (current.store === 'AMAZON') {
     const link = amazonAffiliateLink(current.pageUrl, settings.amazonTag);
     if (link) {
@@ -252,7 +301,7 @@ async function autoLink(seq) {
     } else {
       linkStatus('Informe sua tag da Amazon em "Ajustes de afiliado" para gerar o link, ou cole o seu.', true);
     }
-  } else if (current.store === 'SHOPEE') {
+  } else {
     const link = shopeeAffiliateLink(current.pageUrl, settings.shopeeAffiliateId);
     if (link) {
       $('link').value = link;
@@ -260,8 +309,6 @@ async function autoLink(seq) {
     } else {
       linkStatus('Informe seu ID de afiliado da Shopee em "Ajustes de afiliado" para gerar o link, ou cole o seu.', true);
     }
-  } else {
-    await generateMeli(seq);
   }
 }
 
@@ -559,7 +606,10 @@ $('save-settings').addEventListener('click', async () => {
   settings.shopeeAffiliateId = shopee;
   await chrome.storage.local.set({ amazonTag: tag, shopeeAffiliateId: shopee });
   $('settings-status').textContent = 'Salvo.';
-  if (current && current.store !== 'MERCADO_LIVRE' && !$('offer-form').hidden) autoLink(collectSeq);
+  if (current && current.store !== 'MERCADO_LIVRE' && !$('offer-form').hidden) {
+    $('link').value = '';
+    autoLink(collectSeq);
+  }
 });
 
 // ---------- Início ----------
