@@ -112,7 +112,8 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
       render: (_, o) => (
         <Flex gap={12} align="center" style={{ minWidth: 260 }}>
           <div style={{ width: 56, height: 56, borderRadius: 8, overflow: 'hidden', flexShrink: 0, background: '#F1F5F9',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8' }}>
+            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8',
+            ...(o.unavailableReason && { filter: 'grayscale(1)', opacity: 0.5 }) }}>
             {o.imageId ? <MediaImage id={o.imageId} alt={o.title} style={{ width: 56, height: 56 }} /> : <ShoppingOutlined />}
           </div>
           <div style={{ minWidth: 0 }}>
@@ -147,8 +148,8 @@ function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreati
       title: 'Situação', key: 'status', width: 170,
       render: (_, o) => (o.unavailableReason ? (
         <>
-          <Tag color="error">Fora das campanhas</Tag>
-          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{o.unavailableReason}</Typography.Text>
+          <Tag color="error">Indisponível na loja</Tag>
+          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{o.unavailableReason} Não é mais enviada.</Typography.Text>
         </>
       ) : o.status === 'ACTIVE' ? <Tag color="success">Ativa</Tag> : <Tag>Inativa</Tag>),
     },

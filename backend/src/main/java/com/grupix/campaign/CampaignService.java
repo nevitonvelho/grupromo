@@ -133,7 +133,8 @@ public class CampaignService {
         List<OfferRef> offerRefs = c.getOfferIds().stream().filter(offerById::containsKey)
                 .map(o -> new OfferRef(o, offerById.get(o).getTitle(), offerById.get(o).getImageId(),
                         offerById.get(o).getPriceCheckedAt(), offerById.get(o).getSourceUrl() != null,
-                        offerById.get(o).getStatus() == OfferStatus.ACTIVE, c.getPinnedOfferIds().contains(o),
+                        offerById.get(o).getStatus() == OfferStatus.ACTIVE,
+                        offerById.get(o).getUnavailableReason(), c.getPinnedOfferIds().contains(o),
                         lastSent.get(o))).toList();
         List<NamedRef> groupRefs = groups.findAllById(c.getGroupIds()).stream()
                 .map(g -> new NamedRef(g.getId(), g.getName()))

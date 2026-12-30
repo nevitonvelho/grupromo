@@ -92,7 +92,7 @@ public final class CampaignDtos {
     }
 
     public record OfferRef(UUID id, String name, UUID imageId, java.time.Instant priceCheckedAt, boolean linked,
-                           boolean active, /* repete em rodízio */ boolean pinned, /* último envio por esta campanha */ Instant lastSentAt) {
+                           boolean active, /* produto que acabou na loja */ String unavailableReason, /* repete em rodízio */ boolean pinned, /* último envio por esta campanha */ Instant lastSentAt) {
     }
 
     public record InstanceRef(UUID id, String name, String phoneNumber, InstanceStatus status) {

@@ -17,7 +17,8 @@ it('avisa as ofertas que saíram das campanhas e confere de novo na loja', async
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/ofertas?situacao=indisponiveis']}>
     <App><OffersPage /></App></MemoryRouter></QueryClientProvider>);
 
-  expect(await screen.findByText('O produto está esgotado na Shopee.')).toBeInTheDocument();
+  expect(await screen.findByText('O produto está esgotado na Shopee. Não é mais enviada.')).toBeInTheDocument();
+  expect(screen.getByText('Indisponível na loja')).toBeInTheDocument();
   expect(screen.getByText('1 oferta saiu das campanhas: o produto acabou na loja.')).toBeInTheDocument();
   expect(list).toHaveBeenCalledWith(expect.objectContaining({ unavailable: true, size: 20 }));
   await user.click(screen.getByRole('button', { name: 'Ações de Fone' }));

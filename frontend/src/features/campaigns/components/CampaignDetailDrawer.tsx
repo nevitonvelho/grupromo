@@ -100,7 +100,8 @@ function OfferQueue({ detail }: { detail: CampaignDetail }) {
               {position.has(o.id) && `${position.get(o.id)}. `}{o.name}</Typography.Text>
             <Space size={4} style={{ flexShrink: 0 }}>
               {o.pinned && <Tag color="blue" style={{ marginInlineEnd: 0 }}>Fixada</Tag>}
-              {!o.active ? <Tag style={{ marginInlineEnd: 0 }}>Desativada</Tag>
+              {o.unavailableReason ? <Tag color="error" title={o.unavailableReason} style={{ marginInlineEnd: 0 }}>Indisponível na loja</Tag>
+                : !o.active ? <Tag style={{ marginInlineEnd: 0 }}>Desativada</Tag>
                 : o.lastSentAt ? <Tag color="success" style={{ marginInlineEnd: 0 }}>Publicada {dayjs(o.lastSentAt).format('DD/MM HH:mm')}</Tag>
                 : <Tag style={{ marginInlineEnd: 0 }}>Na fila</Tag>}
             </Space>

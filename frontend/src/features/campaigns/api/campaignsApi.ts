@@ -72,6 +72,8 @@ export interface OfferRef extends NamedRef {
   linked: boolean;
   /** Desativada não é publicada e impede salvar a campanha até ser retirada. */
   active: boolean;
+  /** Por que saiu sozinha: o produto acabou na loja. */
+  unavailableReason?: string;
   /** Repete em rodízio nas rodadas. */
   pinned: boolean;
   /** Último envio por esta campanha. */

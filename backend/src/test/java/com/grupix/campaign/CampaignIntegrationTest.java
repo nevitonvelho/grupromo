@@ -947,6 +947,8 @@ class CampaignIntegrationTest {
         JsonNode missing = read(mvc.perform(auth(get("/api/v1/offers?unavailable=true"))));
         assertThat(missing.get("total").asInt()).isEqualTo(1);
         assertThat(missing.at("/items/0/status").asText()).isEqualTo("INACTIVE");
+        JsonNode inCampaign = read(mvc.perform(auth(get("/api/v1/campaigns/" + id)))).get("offers");
+        assertThat(inCampaign.findValuesAsText("unavailableReason")).anyMatch(r -> r.contains("não existe mais na Shopee"));
         // A rodada não rendeu nada: a próxima da fila sai já, sem esperar 60 min
         JsonNode s = read(mvc.perform(auth(get("/api/v1/campaigns/" + id))));
         assertThat(Instant.parse(s.at("/summary/nextRunAt").asText())).isBeforeOrEqualTo(Instant.now());
