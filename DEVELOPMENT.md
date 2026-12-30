@@ -384,14 +384,13 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   pela página pública que o cliente vê ao abrir o link (`MercadoLivreClient.findByLink`), sem login e sem conta conectada.
   Com preço no Pix, vale o de "outros meios". Anúncio pausado ou esgotado tira a oferta das campanhas; outro produto em
   destaque é recusado. Os centavos que a página omite em valores altos ficam como estavam. Uma leitura vale 1 h, até 120
-  por hora por empresa. O preço pode ser maior que o visto com login (descontos da conta não aparecem). A leitura por
-  sessão, abaixo, fica só para ofertas sem esse link.
+  por hora por empresa. O preço pode ser maior que o visto com login (descontos da conta não aparecem).
 - **Mercado Livre por sessão (V24, 29/12/2026, pedido e risco assumidos pelo cliente):** não há API de afiliados. O
-  administrador envia pela extensão 1.5 os cookies do próprio login; ficam cifrados como os demais segredos e
-  `MercadoLivreClient` lê a página do produto (`source_url`) antes do envio. Os cookies só vão para https de
-  mercadolivre.com.br. Uma leitura vale 1 h, até 60 páginas por hora por empresa. Se o site pedir login ou verificação, a
-  integração marca o erro e não abre mais páginas até um novo envio ou “Testar”: nada tenta contornar a verificação.
-  Nesse caso vale a regra das 24 h acima. Sem a conexão, segue a conferência pela extensão. Não há busca de produtos.
+  administrador envia pela extensão os cookies do próprio login, cifrados como os demais segredos, e
+  `MercadoLivreClient.createLink` gera o link `meli.la` pelo mesmo pedido da barra de afiliados do site. O teste da
+  conexão gera o link de uma oferta já cadastrada; a etiqueta (`partner_tag`) é lida do link `meli.la` dela. Os cookies
+  só vão para esse endereço, sem seguir redirecionamentos. Se o site recusar ou pedir verificação, para com o erro: nada
+  tenta contornar. A leitura de preço com a sessão foi retirada (o site pede verificação ao servidor).
 - Fora do escopo por enquanto: links encurtados na busca.
 
 ## Clonagem de ofertas de grupos (V26, 29/12/2026, pedido do cliente)

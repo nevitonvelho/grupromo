@@ -119,6 +119,9 @@ public class StoreIntegrationService {
         }
 
         limiter.check("store-verify", tenantId.toString(), 20, Duration.ofMinutes(10));
+        if (store == Marketplace.MERCADO_LIVRE) {
+            tag = meliTag(tenantId);
+        }
         try {
             verify(tenantId, store, new StoreCredentials(id, secret, version, tag));
         } catch (StoreException ex) {
@@ -235,16 +238,7 @@ public class StoreIntegrationService {
     }
 
     /** Vazio = a loja respondeu que o produto não existe. */
-    Optional<StoreProduct> find(UUID tenantId, Marketplace store, String key, String pageUrl) {
-        if (store == Marketplace.MERCADO_LIVRE) {
-            StoreIntegration session = require(tenantId, store);
-            if (session.getLastError() != null) {
-                // O site pediu login ou verificação: insistir só pioraria. Volta com um novo envio ou "Testar".
-                throw invalid("store-credentials", session.getLastError());
-            }
-            limiter.check("meli-page", tenantId.toString(), 60, Duration.ofHours(1));
-            return use(session, c -> mercadoLivre.find(c, key, pageUrl));
-        }
+    Optional<StoreProduct> find(UUID tenantId, Marketplace store, String key) {
         StoreClient client = client(store);
         return use(require(tenantId, store), c -> client.find(c, key));
     }
@@ -259,15 +253,30 @@ public class StoreIntegrationService {
         }
     }
 
-    /** O Mercado Livre não tem API: o teste é ler a página de um produto já cadastrado. */
+    /** O Mercado Livre não tem API: o teste é gerar o link de afiliado de um produto já cadastrado. */
     private void verify(UUID tenantId, Marketplace store, StoreCredentials credentials) {
         if (store != Marketplace.MERCADO_LIVRE) {
             client(store).verify(credentials);
             return;
         }
-        Offer sample = offers.sample(tenantId, store).orElseThrow(() -> invalid("sample-offer-required",
-                "Crie antes uma oferta do Mercado Livre pela extensão: usamos a página dela para testar a conexão."));
-        mercadoLivre.find(credentials, sample.getSourceKey(), sample.getSourceUrl());
+        mercadoLivre.createLink(credentials, sample(tenantId).getSourceUrl());
+    }
+
+    private Offer sample(UUID tenantId) {
+        return offers.sample(tenantId, Marketplace.MERCADO_LIVRE)
+                .filter(o -> MercadoLivreClient.isShareLink(o.getProductUrl()))
+                .orElseThrow(() -> invalid("sample-offer-required", "Crie antes uma oferta do Mercado Livre pela extensão, com o "
+                        + "seu link meli.la: usamos ela para testar a conexão e ler a sua etiqueta de afiliado."));
+    }
+
+    /** A etiqueta sai do link que a própria empresa já usa. */
+    private String meliTag(UUID tenantId) {
+        try {
+            return mercadoLivre.tagOf(sample(tenantId).getProductUrl()).orElseThrow(() -> invalid("affiliate-tag-not-found",
+                    "Não encontrei a sua etiqueta de afiliado no link da oferta do Mercado Livre. Gere o link de novo pela extensão."));
+        } catch (StoreException ex) {
+            throw translate(ex);
+        }
     }
 
     private static boolean validSecret(Marketplace store, String secret) {

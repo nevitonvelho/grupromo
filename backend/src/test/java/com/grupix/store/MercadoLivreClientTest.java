@@ -19,7 +19,7 @@ import org.springframework.web.client.RestClient;
 
 class MercadoLivreClientTest {
 
-    static final StoreCredentials SESSION = new StoreCredentials("sessao", "ssid=abc; _csrf=x", null, null);
+    static final StoreCredentials SESSION = new StoreCredentials("sessao", "ssid=abc; _csrf=x1", null, "loja");
     static final String KEY = "MERCADO_LIVRE:MLB123456";
     static final String URL = "https://www.mercadolivre.com.br/p/MLB123456";
     static final MediaType HTML = new MediaType("text", "html", java.nio.charset.StandardCharsets.UTF_8);
@@ -35,68 +35,41 @@ class MercadoLivreClientTest {
     }
 
     @Test
-    void readsTheMainPriceWithTheSession() {
-        server.expect(requestTo(URL)).andExpect(header("Cookie", "ssid=abc; _csrf=x")).andRespond(withSuccess("""
-                <h1 class="ui-pdp-title">Lavadora</h1><div class="ui-pdp-price__main-container">
-                <s class="ui-pdp-price__original-value andes-money-amount andes-money-amount--previous">
-                  <span class="andes-money-amount__fraction">2.499</span></s>
-                <div class="ui-pdp-price__second-line"><span class="andes-money-amount">
-                  <span class="andes-money-amount__fraction">1.299</span><span class="andes-money-amount__cents">90</span></span></div></div>
-                <div class="andes-message">Outra cor sem estoque</div>""", HTML));
-        StoreProduct p = client.find(SESSION, KEY, URL).orElseThrow();
-        assertThat(p.price()).isEqualByComparingTo("1299.90");
-        assertThat(p.originalPrice()).isEqualByComparingTo("2499");
-        assertThat(p.available()).isTrue();
+    void createsTheCompanyLinkWithTheSession() {
+        server.expect(requestTo(MercadoLivreClient.LINKS_API)).andExpect(header("Cookie", "ssid=abc; _csrf=x1"))
+                .andExpect(header("x-csrf-token", "x1"))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content()
+                        .json("{\"url\":\"" + URL + "\",\"tag\":\"loja\"}"))
+                .andRespond(withSuccess("{\"short_url\":\"https://meli.la/1novoXY\"}", MediaType.APPLICATION_JSON));
+        assertThat(client.createLink(SESSION, URL)).isEqualTo("https://meli.la/1novoXY");
+        assertThatThrownBy(() -> client.createLink(new StoreCredentials("sessao", "ssid=abc", null, "loja"), URL))
+                .hasMessageContaining("incompleto");
     }
 
     @Test
-    void fallsBackToStructuredDataAndRecognizesSoldOut() {
-        page("<h1 class='ui-pdp-title'>A</h1><script type='application/ld+json'>{\"@type\":\"Product\",\"offers\":"
-                + "{\"price\":59.9,\"priceCurrency\":\"BRL\",\"availability\":\"https://schema.org/InStock\"}}</script>");
-        assertThat(client.find(SESSION, KEY, URL).orElseThrow().price()).isEqualByComparingTo("59.90");
+    void stopsWhenTheSiteRefusesTheSession() {
+        refuse(withStatus(HttpStatus.FORBIDDEN), Reason.CREDENTIALS, "HTTP 403");
+        refuse(withStatus(HttpStatus.FOUND).location(URI.create("https://www.mercadolivre.com.br/gz/account-verification?go=x")),
+                Reason.CREDENTIALS, "verificação de segurança");
+        refuse(withStatus(HttpStatus.TOO_MANY_REQUESTS), Reason.THROTTLED, "limitou");
+        refuse(withSuccess("{\"short_url\":\"https://evil.test/x\"}", MediaType.APPLICATION_JSON), Reason.UNAVAILABLE, "não gerou");
+        refuse(withSuccess("<html>login</html>", HTML), Reason.UNAVAILABLE, "não gerou");
+    }
 
-        page("<h1 class='ui-pdp-title'>A</h1><div class='ui-pdp-message'>Anúncio pausado</div>");
-        assertThat(client.find(SESSION, KEY, URL).orElseThrow().available()).isFalse();
-
-        // Sem preço e sem aviso: não dá para afirmar que esgotou.
-        page("<h1 class='ui-pdp-title'>A</h1>");
-        StoreProduct unknown = client.find(SESSION, KEY, URL).orElseThrow();
-        assertThat(unknown.available()).isTrue();
-        assertThat(unknown.price()).isNull();
-
+    private void refuse(org.springframework.test.web.client.ResponseCreator answer, Reason reason, String message) {
         setUp();
-        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.NOT_FOUND));
-        assertThat(client.find(SESSION, KEY, URL)).isEmpty();
+        server.expect(requestTo(MercadoLivreClient.LINKS_API)).andRespond(answer);
+        assertThatThrownBy(() -> client.createLink(SESSION, URL)).hasMessageContaining(message)
+                .isInstanceOfSatisfying(StoreException.class, e -> assertThat(e.reason()).isEqualTo(reason));
+        server.verify(); // não segue redirecionamentos com os cookies nem insiste
     }
 
     @Test
-    void stopsWhenTheSiteAsksForVerification() {
-        redirect("https://www.mercadolivre.com.br/gz/account-verification?go=x");
-        assertReason(Reason.CREDENTIALS);
-        redirect("https://www.mercadolivre.com.br/jms/mlb/lgz/login?go=x");
-        assertThatThrownBy(() -> client.find(SESSION, KEY, URL)).hasMessageContaining("não aceitou o login");
-        page("<h1 class='ui-pdp-title'>A</h1><div class='g-recaptcha'></div>");
-        assertThat(client.find(SESSION, KEY, URL)).isPresent(); // o produto apareceu: não é bloqueio
-        page("<form action='/captcha/check'></form>");
-        assertReason(Reason.CREDENTIALS);
-        setUp();
-        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
-        assertReason(Reason.CREDENTIALS);
-    }
-
-    @Test
-    void neverSendsTheSessionToAnotherSiteNorUsesAnotherProduct() {
-        // Sem outra expectativa no servidor: uma segunda chamada falharia o teste.
-        for (String target : new String[] {"https://mercadolivre.com.br.evil.test/p/MLB123456",
-                "http://www.mercadolivre.com.br/p/MLB123456", "https://evilmercadolivre.com.br/p/MLB123456"}) {
-            redirect(target);
-            assertReason(Reason.UNAVAILABLE);
-            server.verify();
-        }
-        redirect("/p/MLB1234567");
-        server.expect(requestTo("https://www.mercadolivre.com.br/p/MLB1234567"))
-                .andRespond(withSuccess("<h1 class='ui-pdp-title'>Outro</h1>", HTML));
-        assertReason(Reason.UNAVAILABLE);
+    void readsTheAffiliateTagFromTheShortLink() {
+        server.expect(requestTo(LINK)).andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY).location(
+                URI.create("https://www.mercadolivre.com.br/social/loja?matt_word=loja-1&matt_tool=2")));
+        assertThat(client.tagOf(LINK)).contains("loja-1");
+        assertThat(client.tagOf("https://evil.test/x")).isEmpty();
     }
 
     static final String LINK = "https://meli.la/2abcDEF";
@@ -151,20 +124,5 @@ class MercadoLivreClientTest {
     private static String money(String whole, String cents) {
         return "<span class='andes-money-amount'><span>R$</span><span class='andes-money-amount__fraction'>" + whole
                 + "</span><span>,</span><span class='andes-money-amount__cents'>" + cents + "</span></span>";
-    }
-
-    private void page(String html) {
-        setUp();
-        server.expect(requestTo(URL)).andRespond(withSuccess(html, HTML));
-    }
-
-    private void redirect(String target) {
-        setUp();
-        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.FOUND).location(URI.create(target)));
-    }
-
-    private void assertReason(Reason reason) {
-        assertThatThrownBy(() -> client.find(SESSION, KEY, URL)).isInstanceOfSatisfying(StoreException.class,
-                e -> assertThat(e.reason()).isEqualTo(reason));
     }
 }

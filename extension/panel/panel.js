@@ -623,12 +623,12 @@ $('send-meli').addEventListener('click', async () => {
     return;
   }
   $('send-meli').disabled = true;
-  status.textContent = 'Enviando e testando com uma das suas ofertas…';
+  status.textContent = 'Enviando e gerando um link de teste…';
   try {
     const secret = cookieHeader(await chrome.cookies.getAll({ url: 'https://www.mercadolivre.com.br/' }));
     if (!secret) throw new Error('Entre na sua conta do Mercado Livre neste navegador e tente de novo.');
     await api('/api/v1/integrations/MERCADO_LIVRE', { method: 'PUT', body: { credentialId: 'sessao', secret }, timeout: 60000 });
-    status.textContent = 'Conectado: o Grupromo conseguiu ler o preço de uma oferta e vai conferir as outras antes de cada envio.';
+    status.textContent = 'Conectado: o Grupromo conseguiu gerar um link de afiliado com a sua conta.';
   } catch (error) {
     if (!handleAuth(error)) status.textContent = error.message;
   } finally {

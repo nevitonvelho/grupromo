@@ -86,9 +86,9 @@ function StoreCard({ store, admin, onEdit }: { store: StoreIntegration; admin: b
       </Flex>
       {!api && admin && (!store.connected || store.lastError) && (
         <Typography.Paragraph type="secondary" style={{ margin: '12px 0 0', fontSize: 13 }}>
-          Para conferir os preços com o computador desligado, abra o painel da extensão do Grupromo, vá em <strong>Ajustes
+          Para gerar os seus links do Mercado Livre com o computador desligado, abra o painel da extensão do Grupromo, vá em <strong>Ajustes
           de afiliado</strong> e clique em <strong>Enviar meu login do Mercado Livre</strong>. O login dá acesso à sua conta:
-          fica criptografado aqui e só é usado para abrir as páginas dos seus produtos. O Mercado Livre pode pedir
+          fica criptografado aqui e só é usado para gerar links de afiliado. O preço é conferido sem ele, pelo seu link meli.la. O Mercado Livre pode pedir
           verificação ou restringir a conta por esse uso.
         </Typography.Paragraph>
       )}

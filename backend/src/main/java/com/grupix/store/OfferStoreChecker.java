@@ -76,7 +76,7 @@ public class OfferStoreChecker {
     public OfferResponse checkNow(UUID tenantId, UUID userId, UUID offerId) {
         Offer offer = offers.require(tenantId, offerId);
         Target target = target(offer).orElseThrow(() -> new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY,
-                "store-check-unsupported", "Só conferimos por aqui ofertas ligadas a um produto da Amazon, da Shopee ou do Mercado Livre."));
+                "store-check-unsupported", "Só conferimos por aqui ofertas ligadas a um produto da Amazon ou da Shopee, ou com link meli.la do Mercado Livre."));
         stores.limitChecks(tenantId);
         return check(offer, target, userId);
     }
@@ -86,7 +86,7 @@ public class OfferStoreChecker {
         String store = target.store().label();
         String in = (meli ? "no " : "na ") + store;
         StoreProduct product = target.link() != null ? stores.findByLink(offer.getTenantId(), target.link(), target.key())
-                : stores.find(offer.getTenantId(), target.store(), target.key(), offer.getSourceUrl()).orElse(null);
+                : stores.find(offer.getTenantId(), target.store(), target.key()).orElse(null);
         if (product == null || !product.available()) {
             String reason = product != null ? "O produto está esgotado ou pausado " + in + "."
                     : target.store() == Marketplace.SHOPEE
@@ -130,8 +130,7 @@ public class OfferStoreChecker {
             if (key == null) {
                 key = ProductLinks.key(store, offer.getProductUrl()).orElse(null);
             }
-            if (key != null && StoreIntegrationService.isKey(store, key)
-                    && (store != Marketplace.MERCADO_LIVRE || offer.getSourceUrl() != null)) {
+            if (key != null && store != Marketplace.MERCADO_LIVRE && StoreIntegrationService.isKey(store, key)) {
                 return Optional.of(new Target(store, key, null));
             }
         }

@@ -63,7 +63,7 @@ public class CloneProducts {
         if (!StoreIntegrationService.isKey(Marketplace.SHOPEE, key)) {
             return Optional.empty();
         }
-        return stores.find(tenantId, Marketplace.SHOPEE, key, null).filter(p -> p.available() && p.price() != null);
+        return stores.find(tenantId, Marketplace.SHOPEE, key).filter(p -> p.available() && p.price() != null);
     }
 
     private ProcessedImage image(String url) {
