@@ -24,7 +24,7 @@ public class StoreImageDownloader {
     private static final Logger log = LoggerFactory.getLogger(StoreImageDownloader.class);
     static final int MAX_BYTES = 5 * 1024 * 1024;
     private static final List<String> HOSTS = List.of(
-            "media-amazon.com", "ssl-images-amazon.com", "susercontent.com", "cf.shopee.com.br");
+            "media-amazon.com", "ssl-images-amazon.com", "susercontent.com", "cf.shopee.com.br", "http2.mlstatic.com");
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build();

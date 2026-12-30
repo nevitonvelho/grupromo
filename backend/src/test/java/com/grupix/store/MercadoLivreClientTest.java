@@ -65,6 +65,19 @@ class MercadoLivreClientTest {
     }
 
     @Test
+    void recognizesProductPagesAndLargePhotos() {
+        assertThat(MercadoLivreClient.productPage("https://produto.mercadolivre.com.br/MLB-123456-fone-_JM?x=1#y"))
+                .contains("https://produto.mercadolivre.com.br/MLB-123456-fone-_JM");
+        assertThat(MercadoLivreClient.keyOf("https://produto.mercadolivre.com.br/MLB-123456-fone-_JM")).contains(KEY);
+        assertThat(MercadoLivreClient.productPage("https://www.mercadolivre.com.br/ofertas")).isEmpty();
+        assertThat(MercadoLivreClient.productPage("https://evil.test/p/MLB123456")).isEmpty();
+        assertThat(ProductLinkFinder.find("*https://meli.la/1aBcD* http://produto.mercadolivre.com.br/MLB-1-x https://nomercadolivre.com.br/p/MLB1"))
+                .containsExactly("https://meli.la/1aBcD", "https://produto.mercadolivre.com.br/MLB-1-x");
+        assertThat(CloneProducts.largeJpeg("https://http2.mlstatic.com/D_NQ_NP_1-MLB2_3-P.webp"))
+                .isEqualTo("https://http2.mlstatic.com/D_NQ_NP_1-MLB2_3-F.jpg");
+    }
+
+    @Test
     void readsTheAffiliateTagFromTheShortLink() {
         server.expect(requestTo(LINK)).andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY).location(
                 URI.create("https://www.mercadolivre.com.br/social/loja?matt_word=loja-1&matt_tool=2")));

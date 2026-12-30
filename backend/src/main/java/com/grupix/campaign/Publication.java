@@ -44,6 +44,9 @@ public class Publication implements Persistable<UUID> {
     @Column(name = "product_key", length = 80, updatable = false)
     private String productKey;
 
+    @Column(name = "product_url", length = 2048, updatable = false)
+    private String productUrl;
+
     @Column(name = "group_id")
     private UUID groupId;
 
@@ -112,10 +115,11 @@ public class Publication implements Persistable<UUID> {
         this.dueAt = dueAt;
     }
 
-    public static Publication ofProduct(Campaign campaign, int runNumber, int seq, String productKey, String title,
-                                        UUID groupId, String groupName, Instant dueAt) {
+    public static Publication ofProduct(Campaign campaign, int runNumber, int seq, String productKey, String productUrl,
+                                        String title, UUID groupId, String groupName, Instant dueAt) {
         Publication p = new Publication(campaign, runNumber, seq, null, title, groupId, groupName, dueAt);
         p.productKey = productKey;
+        p.productUrl = productUrl;
         return p;
     }
 
@@ -208,6 +212,10 @@ public class Publication implements Persistable<UUID> {
 
     public UUID getOfferId() {
         return offerId;
+    }
+
+    public String getProductUrl() {
+        return productUrl;
     }
 
     public String getProductKey() {

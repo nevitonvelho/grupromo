@@ -134,6 +134,22 @@ public class MercadoLivreClient {
         return link != null && SHARE_LINK.matcher(link.strip()).matches();
     }
 
+    /** Página de produto em endereço completo do site (sem parâmetros), se for uma. */
+    static Optional<String> productPage(String link) {
+        try {
+            String clean = link.strip().replaceAll("[?#].*$", "");
+            return isStore(URI.create(clean)) && !clean.contains("/social/") && PRODUCT_ID.matcher(clean).find()
+                    ? Optional.of(clean) : Optional.empty();
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
+    }
+
+    static Optional<String> keyOf(String productPage) {
+        Matcher id = PRODUCT_ID.matcher(productPage);
+        return id.find() ? Optional.of("MERCADO_LIVRE:MLB" + id.group(1)) : Optional.empty();
+    }
+
     /**
      * Produto em destaque na página pública que o cliente vê ao abrir um link de afiliado (meli.la). Sem login.
      *
@@ -192,7 +208,7 @@ public class MercadoLivreClient {
             if (!id.find()) {
                 continue;
             }
-            if (pageUrl == null) {
+            if (pageUrl == null && isStore(URI.create(href.replaceAll("[?#].*$", "")))) {
                 pageUrl = href.replaceAll("[?#].*$", "");
                 found = "MERCADO_LIVRE:MLB" + id.group(1);
             }

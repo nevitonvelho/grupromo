@@ -494,9 +494,9 @@ public class CampaignService {
         if (!outside.isEmpty()) {
             throw unprocessable("source-unreachable", "Nenhum número seu participa destes grupos: " + names(outside));
         }
-        if (!stores.isConnected(tenantId, Marketplace.SHOPEE)) {
+        if (!stores.isConnected(tenantId, Marketplace.SHOPEE) && !stores.isConnected(tenantId, Marketplace.MERCADO_LIVRE)) {
             throw unprocessable("store-not-connected",
-                    "Conecte a sua conta da Shopee em Configurações → Lojas: é ela que gera os seus links.");
+                    "Conecte a Shopee ou o Mercado Livre em Configurações → Lojas: é a sua conta que gera os seus links.");
         }
     }
 

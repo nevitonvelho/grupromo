@@ -114,6 +114,14 @@ public class ShopeeAffiliateClient implements StoreClient {
         }
     }
 
+    static boolean isLink(String link) {
+        try {
+            return isShopee(URI.create(link));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
     private static boolean isShopee(URI uri) {
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         return "https".equalsIgnoreCase(uri.getScheme()) && uri.getPort() == -1 && uri.getUserInfo() == null

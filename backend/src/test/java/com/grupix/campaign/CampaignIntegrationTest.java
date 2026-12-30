@@ -73,6 +73,7 @@ class CampaignIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired EvolutionApiClient evolution;
     @Autowired ShopeeAffiliateClient shopee;
+    @Autowired com.grupix.store.MercadoLivreClient meli;
     @Autowired JdbcTemplate jdbc;
     @Autowired StringRedisTemplate redis;
     @Autowired CampaignPlanner planner;
@@ -1098,6 +1099,47 @@ class CampaignIntegrationTest {
         mvc.perform(auth(post("/api/v1/campaigns/" + id + "/pause"))).andExpect(status().isOk());
         listeners.tick();
         verify(evolution, times(1)).setWebhook(eq(evolutionName(instanceA)), anyString(), any(), eq(false));
+    }
+
+    @Test
+    void cloneOfMercadoLivreCreatesOneOwnLinkForAllGroupsAndReadsThePriceFromIt() throws Exception {
+        String own = "https://meli.la/1novoXY";
+        String page = "https://www.mercadolivre.com.br/fone/p/MLB777";
+        Map<String, Object> o = offer("Amostra", null, "10.00", "ACTIVE");
+        o.putAll(Map.of("productUrl", "https://meli.la/2abcDEF", "sourceKey", "MERCADO_LIVRE:MLB123456",
+                "sourceUrl", "https://www.mercadolivre.com.br/p/MLB123456"));
+        mvc.perform(auth(post("/api/v1/offers")).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(o)))
+                .andExpect(status().isCreated());
+        when(meli.tagOf(anyString())).thenReturn(Optional.of("loja"));
+        when(meli.createLink(any(), anyString())).thenReturn(own);
+        mvc.perform(auth(put("/api/v1/integrations/MERCADO_LIVRE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credentialId\":\"sessao\",\"secret\":\"_csrf=x\"}")).andExpect(status().isOk());
+        clearInvocations(meli);
+        when(meli.findByLink("https://meli.la/deles1", null)).thenReturn(meliProduct("99.00", page));
+        when(meli.findByLink(own, "MERCADO_LIVRE:MLB777")).thenReturn(meliProduct("89.00", page));
+
+        Map<String, Object> b = body(List.of(), List.of(groupIds.get("Grupo Um"), groupIds.get("Grupo Dois")), List.of(instanceA));
+        b.putAll(Map.of("scheduleType", "CLONE", "offersPerRun", 5, "sourceGroupIds", List.of(groupIds.get("Grupo Admins"))));
+        String id = createCampaign(b, 201).at("/summary/id").asText();
+        // Loja não conectada: o link da Shopee é ignorado.
+        for (String link : List.of("https://meli.la/deles1", "https://s.shopee.com.br/x")) {
+            jdbc.update("insert into clone_links (campaign_id, link) values (?::uuid, ?)", id, link);
+        }
+        collector.tick(Instant.now());
+        assertThat(jdbc.queryForObject("select count(*) from clone_links where campaign_id = ?::uuid", Long.class, id)).isZero();
+        for (int i = 0; i < 2; i++) {
+            clearThrottle();
+            sendAll(id);
+        }
+        assertThat(statuses(publications("campaignId=" + id))).containsExactly("SENT", "SENT");
+        verify(evolution, times(2)).sendText(anyString(), anyString(), org.mockito.ArgumentMatchers.argThat(
+                t -> t.contains("*R$ 89,00*") && t.contains(own) && !t.contains("deles1")));
+        verify(meli, times(1)).createLink(any(), eq(page));
+    }
+
+    private static StoreProduct meliProduct(String price, String page) {
+        return new StoreProduct("MERCADO_LIVRE:MLB777", "Fone", new java.math.BigDecimal(price), null, null, null, true, null,
+                page, null, null, null);
     }
 
     private String message(String secret, String jid, boolean fromMe, String text) throws Exception {

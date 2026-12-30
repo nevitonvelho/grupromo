@@ -10,6 +10,7 @@ import com.grupix.campaign.ScheduleType;
 import com.grupix.group.WhatsAppGroup;
 import com.grupix.shared.error.BusinessException;
 import com.grupix.store.CloneProducts;
+import com.grupix.store.CloneProducts.Source;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -89,23 +90,23 @@ public class CloneCollector {
     }
 
     private void collect(Link link, Instant now) {
-        Optional<String> key = products.key(link.url());
-        if (key.isEmpty() || !Boolean.TRUE.equals(tx.execute(s -> campaigns.findById(link.campaignId())
-                .filter(c -> !destinations(c, key.get(), now).isEmpty()).isPresent()))) {
+        Source product = products.source(link.tenantId(), link.url()).orElse(null);
+        if (product == null || !Boolean.TRUE.equals(tx.execute(s -> campaigns.findById(link.campaignId())
+                .filter(c -> !destinations(c, product.key(), now).isEmpty()).isPresent()))) {
             return;
         }
-        Optional<String> title = products.title(link.tenantId(), key.get());
+        Optional<String> title = products.title(link.tenantId(), product);
         if (title.isEmpty()) {
             return;
         }
         tx.executeWithoutResult(s -> campaigns.findByIdForUpdate(link.campaignId()).ifPresent(c -> {
-            List<WhatsAppGroup> targets = destinations(c, key.get(), now);
+            List<WhatsAppGroup> targets = destinations(c, product.key(), now);
             if (targets.isEmpty()) {
                 return;
             }
             List<Publication> created = new ArrayList<>();
             for (WhatsAppGroup g : targets) {
-                created.add(Publication.ofProduct(c, c.getRunCount() + 1, created.size(), key.get(), title.get(),
+                created.add(Publication.ofProduct(c, c.getRunCount() + 1, created.size(), product.key(), product.url(), title.get(),
                         g.getId(), g.getName(), now));
             }
             publications.saveAll(created);

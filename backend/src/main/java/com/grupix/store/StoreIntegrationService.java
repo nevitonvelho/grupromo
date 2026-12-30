@@ -243,6 +243,16 @@ public class StoreIntegrationService {
         return use(require(tenantId, store), c -> client.find(c, key));
     }
 
+    /** Link de afiliado da empresa para uma página do Mercado Livre. Depois de uma recusa do site, não insiste. */
+    String createMeliLink(UUID tenantId, String pageUrl) {
+        StoreIntegration session = require(tenantId, Marketplace.MERCADO_LIVRE);
+        if (session.getLastError() != null) {
+            throw invalid("store-credentials", session.getLastError());
+        }
+        limiter.check("meli-create", tenantId.toString(), 60, Duration.ofHours(1));
+        return use(session, c -> mercadoLivre.createLink(c, pageUrl));
+    }
+
     /** Página pública do link de afiliado do Mercado Livre: não precisa de conta conectada. */
     StoreProduct findByLink(UUID tenantId, String link, String key) {
         limiter.check("meli-link", tenantId.toString(), 120, Duration.ofHours(1));

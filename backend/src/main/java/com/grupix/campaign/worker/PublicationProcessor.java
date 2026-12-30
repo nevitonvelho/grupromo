@@ -201,7 +201,7 @@ public class PublicationProcessor {
             return new StoreCheck(null, null);
         }
         try {
-            return new StoreCheck(null, cloneProducts.load(p.getTenantId(), p.getProductKey()).orElse(null));
+            return new StoreCheck(null, cloneProducts.load(p.getTenantId(), p.getProductKey(), p.getProductUrl()).orElse(null));
         } catch (BusinessException ex) {
             return new StoreCheck("Não foi possível buscar o produto na loja. " + ex.getMessage(), null);
         }

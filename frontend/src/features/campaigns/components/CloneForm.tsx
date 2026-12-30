@@ -61,8 +61,8 @@ export function CloneForm({ campaign, onClose }: { campaign?: CampaignDetail; on
         <Button type="primary" disabled={Boolean(missing)} loading={save.isPending} onClick={submit}>
           {campaign ? 'Salvar' : 'Ligar clonagem'}</Button>
       </Flex>}>
-      <Alert type="info" showIcon style={{ marginBottom: 20 }} message="Por enquanto, só ofertas da Shopee"
-        description="Quando sair um link da Shopee nos grupos acompanhados, o Grupromo busca o produto na loja e publica com o seu link, a sua mensagem, o preço e a foto do momento. O produto não entra no seu cadastro." />
+      <Alert type="info" showIcon style={{ marginBottom: 20 }} message="Ofertas da Shopee e do Mercado Livre"
+        description="Quando sair um link dessas lojas nos grupos acompanhados, o Grupromo busca o produto na loja e publica com o seu link, a sua mensagem, o preço e a foto do momento. O produto não entra no seu cadastro. Só vale para as lojas conectadas em Configurações → Lojas." />
       {save.isError && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={errorMessage(save.error)} />}
       <Form layout="vertical" component="div">
         <Form.Item label="Nome" htmlFor="clone-name">
