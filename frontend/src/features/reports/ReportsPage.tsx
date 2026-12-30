@@ -3,13 +3,14 @@ import { Button, Card, Col, DatePicker, Empty, Flex, Result, Row, Segmented, Sel
 import type { TableProps } from 'antd';
 import { BarChartOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/shared/components/PageHeader';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import { useCampaigns } from '@/features/campaigns/api/campaignsApi';
 import { PUBLICATION_STATUS } from '@/features/campaigns/components/statusMeta';
 import { useGroups } from '@/features/groups/api/groupsApi';
 import { useInstances } from '@/features/whatsapp/api/whatsappApi';
+import { GroupsReport } from './GroupsReport';
 import { HourChart, Legend, PeriodChart } from './charts';
 import { formatRate, successRate, toBuckets, usePublicationReport, type PublicationReport, type ReportBucket, type ReportRow } from './reportsApi';
 
@@ -23,6 +24,20 @@ const lastDays = (n: number): [Dayjs, Dayjs] => [dayjs().subtract(n - 1, 'day').
 const number = (n: number) => n.toLocaleString('pt-BR');
 
 export function ReportsPage() {
+  const [params, setParams] = useSearchParams();
+  return (
+    <>
+      <PageHeader title="Relatórios" subtitle="O que foi publicado, o que não saiu e como os seus grupos estão crescendo." />
+      <Tabs activeKey={params.get('aba') === 'grupos' ? 'grupos' : 'publicacoes'} destroyOnHidden
+        onChange={(aba) => setParams(aba === 'grupos' ? { aba } : {}, { replace: true })} items={[
+          { key: 'publicacoes', label: 'Publicações', children: <PublicationsReport /> },
+          { key: 'grupos', label: 'Grupos', children: <GroupsReport /> },
+        ]} />
+    </>
+  );
+}
+
+function PublicationsReport() {
   const navigate = useNavigate();
   const [preset, setPreset] = useState<number | null>(7);
   const [custom, setCustom] = useState<[Dayjs, Dayjs]>(() => lastDays(7));
@@ -48,7 +63,6 @@ export function ReportsPage() {
   const empty = r && r.totals.sent + r.totals.failed + r.totals.cancelled + r.totals.pending === 0;
   return (
     <>
-      <PageHeader title="Relatórios" subtitle="O que foi publicado, quando, em quais grupos e o que não saiu." />
       <Flex wrap gap={12} style={{ marginBottom: 24 }}>
         <Segmented value={preset ?? 0} onChange={(v) => setPreset(v)} options={PRESETS} aria-label="Período" />
         <DatePicker.RangePicker format="DD/MM/YYYY" style={{ width: 250 }} value={range} allowClear={false} aria-label="Período personalizado"

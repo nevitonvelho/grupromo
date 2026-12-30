@@ -4,7 +4,7 @@ import {
   Alert, App, Button, Card, Empty, Flex, Input, Result, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
-import { ReloadOutlined, StarFilled, StarOutlined, TeamOutlined, WhatsAppOutlined } from '@ant-design/icons';
+import { LineChartOutlined, ReloadOutlined, StarFilled, StarOutlined, TeamOutlined, WhatsAppOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -157,7 +157,11 @@ export function GroupsPage() {
       key: 'participants',
       width: 120,
       align: 'right',
-      render: (_, g) => g.participantsCount?.toLocaleString('pt-BR') ?? '—',
+      render: (_, g) => {
+        const count = g.participantsCount?.toLocaleString('pt-BR') ?? '—';
+        return g.active ? <Tooltip title="Ver crescimento do grupo"><Link to={`/relatorios?aba=grupos&grupo=${g.id}`}
+          aria-label={`Ver crescimento de ${g.name}`}>{count} <LineChartOutlined /></Link></Tooltip> : count;
+      },
     },
     {
       title: 'Status',

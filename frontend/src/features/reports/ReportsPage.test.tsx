@@ -42,6 +42,32 @@ describe('ReportsPage', () => {
   });
 });
 
+describe('Relatórios → Grupos', () => {
+  it('mostra o geral dos grupos ativos e abre um grupo', async () => {
+    const day = (date: string, members: number, change?: number) => ({ date, members, change });
+    vi.spyOn(reportsApi, 'groups').mockResolvedValue({
+      since: '2026-12-01', days: [day('2026-12-28', 70), day('2026-12-29', 72, 2)],
+      groups: [
+        { id: 'a', name: 'Ofertas', members: 64, change: 4, sent: 10, days: [day('2026-12-28', 60), day('2026-12-29', 64, 4)] },
+        { id: 'b', name: 'Agro', members: 8, change: -2, sent: 3, days: [day('2026-12-28', 10), day('2026-12-29', 8, -2)] },
+      ],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/relatorios?aba=grupos']}><ReportsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Participantes dos grupos ativos')).toBeInTheDocument();
+    expect(screen.getByText('72')).toBeInTheDocument();
+    expect(screen.getByText('1 de 2')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Ver gráfico de Ofertas' }).closest('tr')!).getByText('Crescendo')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Ver gráfico de Agro' }).closest('tr')!).getByText('(-20%)')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver gráfico de Agro' }));
+    expect(await screen.findByText('Participantes de Agro')).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+});
+
 describe('cálculos', () => {
   it('a taxa ignora canceladas e nunca arredonda para 100% com falha', () => {
     expect(successRate({ sent: 0, failed: 0, cancelled: 5 })).toBeUndefined();

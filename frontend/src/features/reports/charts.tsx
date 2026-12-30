@@ -1,6 +1,7 @@
 import { Flex, Typography } from 'antd';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { ReportBucket, ReportCounts } from './reportsApi';
+import dayjs from 'dayjs';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { signed, type MemberDay, type ReportBucket, type ReportCounts } from './reportsApi';
 
 /** De baixo para cima na coluna. Azul e vermelho-escuro distinguíveis por daltônicos; cinza para canceladas. */
 const SERIES: { key: keyof ReportCounts; label: string; color: string }[] = [
@@ -105,4 +106,74 @@ export function HourChart({ data }: { data: { hour: number; sent: number }[] }) 
       </BarChart>
     </ResponsiveContainer>
   );
+}
+
+const GAIN = '#2563EB';
+const LOSS = '#B91C1C';
+const shortDay = (d: string) => dayjs(d).format('DD/MM');
+const longDay = (d: string) => dayjs(d).format('dddd, DD/MM/YYYY');
+
+export function MembersChart({ data }: { data: MemberDay[] }) {
+  // Com poucos dias a linha é curta demais para ser vista sem os pontos.
+  const dots = data.filter((d) => d.members != null).length <= 14;
+  return (
+    <ResponsiveContainer width="100%" height={260}>
+      <LineChart data={data} margin={{ top: 8, right: 24, bottom: 0, left: 0 }}>
+        <CartesianGrid vertical={false} stroke="#E5E7EB" />
+        <XAxis dataKey="date" {...AXIS} axisLine={{ stroke: '#D1D5DB' }} minTickGap={16} tickFormatter={shortDay} />
+        <YAxis {...AXIS} axisLine={false} allowDecimals={false} width={52} tickFormatter={number} domain={['auto', 'auto']} />
+        <Tooltip cursor={{ stroke: '#94A3B8' }} isAnimationActive={false}
+          content={({ active, payload }) => {
+            const d = payload?.[0]?.payload as MemberDay | undefined;
+            return active && d?.members != null
+              ? <TooltipBox title={longDay(d.date)} rows={[{ label: 'participantes', color: GAIN, value: d.members }]} /> : null;
+          }} />
+        <Line dataKey="members" stroke={GAIN} strokeWidth={2} isAnimationActive={false}
+          dot={dots ? { r: 4, fill: GAIN, stroke: '#FFFFFF', strokeWidth: 2 } : false} activeDot={{ r: 5, stroke: '#FFFFFF', strokeWidth: 2 }} />
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Coluna a partir do zero, para cima ou para baixo, arredondada só na ponta. */
+function ChangeBar({ x = 0, y = 0, width = 0, height = 0, payload }: Omit<ShapeProps, 'payload'> & { payload?: MemberDay }) {
+  const change = payload?.change ?? 0;
+  const h = Math.abs(height);
+  if (!change || h === 0 || width <= 0) return null;
+  const top = Math.min(y, y + height);
+  const r = Math.min(4, width / 2, h);
+  return change > 0
+    ? <path fill={GAIN} d={`M${x},${top + h}V${top + r}Q${x},${top} ${x + r},${top}H${x + width - r}Q${x + width},${top} ${x + width},${top + r}V${top + h}Z`} />
+    : <path fill={LOSS} d={`M${x},${top}V${top + h - r}Q${x},${top + h} ${x + r},${top + h}H${x + width - r}Q${x + width},${top + h} ${x + width},${top + h - r}V${top}Z`} />;
+}
+
+export function ChangeChart({ data }: { data: MemberDay[] }) {
+  return (
+    <ResponsiveContainer width="100%" height={200}>
+      <BarChart data={data} margin={{ top: 8, right: 24, bottom: 0, left: 0 }}>
+        <CartesianGrid vertical={false} stroke="#E5E7EB" />
+        <XAxis dataKey="date" {...AXIS} axisLine={false} minTickGap={16} tickFormatter={shortDay} />
+        <YAxis {...AXIS} axisLine={false} allowDecimals={false} width={52} tickFormatter={signed} />
+        <ReferenceLine y={0} stroke="#94A3B8" />
+        <Tooltip cursor={{ fill: 'rgba(17, 24, 39, 0.04)' }} isAnimationActive={false}
+          content={({ active, payload }) => {
+            const d = payload?.[0]?.payload as MemberDay | undefined;
+            return active && d?.change != null
+              ? <TooltipBox title={longDay(d.date)} rows={[{ label: d.change < 0 ? 'a menos' : 'a mais',
+                color: d.change < 0 ? LOSS : GAIN, value: Math.abs(d.change) }]} /> : null;
+          }} />
+        <Bar dataKey="change" maxBarSize={24} shape={ChangeBar} isAnimationActive={false} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Tendência em miniatura; os números exatos ficam nas colunas ao lado. */
+export function Sparkline({ days }: { days: MemberDay[] }) {
+  const values = days.flatMap((d) => (d.members == null ? [] : [d.members]));
+  if (values.length < 2) return <Typography.Text type="secondary">—</Typography.Text>;
+  const min = Math.min(...values);
+  const span = Math.max(...values) - min;
+  const points = values.map((v, i) => `${2 + (i / (values.length - 1)) * 116},${span ? 26 - ((v - min) / span) * 24 : 14}`).join(' ');
+  return <svg width={120} height={28} aria-hidden="true"><polyline points={points} fill="none" stroke="#64748B" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }

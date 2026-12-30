@@ -70,13 +70,7 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public PublicationReport publications(UUID tenantId, Filter f) {
-        long length = ChronoUnit.DAYS.between(f.from(), f.to()) + 1;
-        if (length < 1) {
-            throw invalid("A data final precisa ser igual ou posterior à inicial.");
-        }
-        if (length > MAX_DAYS) {
-            throw invalid("Escolha um período de até 1 ano.");
-        }
+        long length = length(f.from(), f.to());
         String where = where(f);
         MapSqlParameterSource params = params(tenantId, f, f.from(), f.to());
         return new PublicationReport(
@@ -98,6 +92,18 @@ public class ReportService {
                          and p.status in ('FAILED', 'CANCELLED')
                          group by 1, 2 order by total desc, message limit 10""", params,
                         (rs, n) -> new Reason(rs.getString("status"), rs.getString("message"), rs.getLong("total"))));
+    }
+
+    /** Dias do período, inclusivos. */
+    static long length(LocalDate from, LocalDate to) {
+        long length = ChronoUnit.DAYS.between(from, to) + 1;
+        if (length < 1) {
+            throw invalid("A data final precisa ser igual ou posterior à inicial.");
+        }
+        if (length > MAX_DAYS) {
+            throw invalid("Escolha um período de até 1 ano.");
+        }
+        return length;
     }
 
     private Totals totals(String where, MapSqlParameterSource params) {

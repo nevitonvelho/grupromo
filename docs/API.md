@@ -100,6 +100,7 @@ de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/PO
 | GET | `/api/v1/publications` | usuário de empresa | Histórico, do mais recente ao mais antigo (`campaignId`, `status`, `instanceId`, `groupId`, `search` = oferta, `from`, `to`, `page`, `size`), com `counts` por situação |
 | POST | `/api/v1/publications/{id}/cancel` | usuário de empresa | Cancela publicação aguardando envio (`publication-not-pending` 409) |
 | GET | `/api/v1/reports/publications` | usuário de empresa | Relatório (`from`, `to` em AAAA-MM-DD, inclusivos, até 366 dias; `campaignId`, `instanceId`, `groupId`): totais, período anterior, por dia, hora, campanha, grupo, número, oferta e motivos. `invalid-period` 422 |
+| GET | `/api/v1/reports/groups` | usuário de empresa | Participantes por dia dos grupos ativos (`from`, `to`): soma, cada grupo, saldo do período e ofertas enviadas. `members` nulo antes do primeiro registro; `since` = início do histórico |
 | GET | `/api/v1/reports/capacity` | usuário de empresa | Capacidade dos números: uso de hoje e da hora, pico dos últimos 7 dias, números necessários e recomendados (com 1 de reserva), grupos que ainda cabem e grupos sem número reserva |
 | GET | `/api/v1/group-links` | usuário de empresa | Links de grupos com grupo atual e ocupação |
 | POST | `/api/v1/group-links` | usuário de empresa | Cria o link e o 1º grupo (`participants-required`, `not-group-admin`, `invalid-limits` → 422; `slug-in-use`, `link-name-in-use` → 409; `group-link-failed` → 502) |

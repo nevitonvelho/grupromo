@@ -387,3 +387,10 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   integração marca o erro e não abre mais páginas até um novo envio ou “Testar”: nada tenta contornar a verificação.
   Nesse caso vale a regra das 24 h acima. Sem a conexão, segue a conferência pela extensão. Não há busca de produtos.
 - Fora do escopo por enquanto: links encurtados na busca.
+
+## Crescimento dos grupos (V25, 29/12/2026, pedido do cliente)
+- **Relatórios → Grupos**: participantes por dia, variação diária e comparação entre os grupos **ativos**; geral ou por grupo.
+- `group_member_days` guarda a última contagem de cada dia. Um gatilho em `whatsapp_groups` registra toda leitura
+  (a conferência das campanhas lê a cada 15 min). Não há histórico anterior à V25 nem de grupos desativados.
+- A variação é o **saldo** do dia: 5 entradas e 5 saídas aparecem como 0. Para separar, seria preciso assinar
+  `GROUP_PARTICIPANTS_UPDATE` na Evolution.

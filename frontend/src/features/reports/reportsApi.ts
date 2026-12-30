@@ -45,7 +45,32 @@ export interface ReportFilters {
   groupId?: string;
 }
 
+export interface MemberDay {
+  date: string;
+  /** Ausente antes do primeiro registro. */
+  members?: number;
+  /** Entradas menos saídas; ausente sem dia anterior para comparar. */
+  change?: number;
+}
+
+export interface GroupGrowth {
+  id: string;
+  name: string;
+  members?: number;
+  change?: number;
+  sent: number;
+  days: MemberDay[];
+}
+
+export interface GrowthReport {
+  /** Primeiro dia com registro. */
+  since?: string;
+  days: MemberDay[];
+  groups: GroupGrowth[];
+}
+
 export const reportsApi = {
+  groups: (from: string, to: string) => http.get<GrowthReport>('/reports/groups', { params: { from, to } }).then((r) => r.data),
   publications: (f: ReportFilters) =>
     http.get<PublicationReport>('/reports/publications', { params: f }).then((r) => r.data),
 };
@@ -54,6 +79,18 @@ export function usePublicationReport(filters: ReportFilters) {
   return useQuery({
     queryKey: ['reports', 'publications', filters],
     queryFn: () => reportsApi.publications(filters),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+}
+
+/** Saldo com sinal: +4, -2, 0. */
+export const signed = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('pt-BR')}`;
+
+export function useGroupGrowth(from: string, to: string) {
+  return useQuery({
+    queryKey: ['reports', 'groups', from, to],
+    queryFn: () => reportsApi.groups(from, to),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });

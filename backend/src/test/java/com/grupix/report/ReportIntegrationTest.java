@@ -64,6 +64,42 @@ class ReportIntegrationTest {
     }
 
     @Test
+    void groupGrowthRecordsEachDayAndCountsOnlyActiveGroups() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        UUID growing = group("Crescendo", true, 100);
+        UUID recent = group("Novo", true, 50);
+        group("De terceiros", false, 900);
+        jdbc.update("insert into group_member_days values (?, ?, 90), (?, ?, 95)", growing, today.minusDays(9), growing, today.minusDays(2));
+        // Várias leituras no dia: vale a última.
+        jdbc.update("update whatsapp_groups set participants_count = 103 where id = ?", growing);
+        jdbc.update("update whatsapp_groups set participants_count = 102 where id = ?", growing);
+
+        JsonNode r = json.readTree(mvc.perform(get("/api/v1/reports/groups?from=" + today.minusDays(3) + "&to=" + today.plusDays(5))
+                .header(HttpHeaders.AUTHORIZATION, account.bearer())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(r.get("since").asText()).isEqualTo(today.minusDays(9).toString());
+        assertThat(r.get("groups").findValuesAsText("name")).containsExactly("Crescendo", "Novo");
+        JsonNode g = r.at("/groups/0");
+        assertThat(g.get("days").findValuesAsText("members")).containsExactly("90", "95", "95", "102"); // sem dias futuros
+        assertThat(g.get("change").asInt()).isEqualTo(12);
+        assertThat(r.at("/groups/1/id").asText()).isEqualTo(recent.toString());
+        assertThat(r.at("/groups/1").hasNonNull("change")).isFalse();
+        // O grupo novo entra na soma, mas não como crescimento.
+        assertThat(r.at("/days/3/members").asInt()).isEqualTo(152);
+        assertThat(r.at("/days/3/change").asInt()).isEqualTo(7);
+
+        Account other = TestApi.register(mvc, json, "Outra");
+        mvc.perform(get("/api/v1/reports/groups?from=" + today + "&to=" + today).header(HttpHeaders.AUTHORIZATION, other.bearer()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.groups").isEmpty());
+    }
+
+    private UUID group(String name, boolean active, int members) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into whatsapp_groups (id, tenant_id, jid, name, participants_count, active) values (?, ?, ?, ?, ?, ?)",
+                id, account.tenantId(), id + "@g.us", name, members, active);
+        return id;
+    }
+
+    @Test
     void filtersByCampaignIsolatesTenantsAndValidatesPeriod() throws Exception {
         UUID other = campaign("Verão");
         publication(campaign, "Fone", "Grupo A", "Vendas", "SENT", "2026-12-10T10:00-03:00", null);

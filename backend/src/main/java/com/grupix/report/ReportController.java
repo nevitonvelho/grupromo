@@ -22,16 +22,26 @@ public class ReportController {
 
     private final ReportService reports;
     private final CapacityService capacity;
+    private final GroupGrowthService growth;
 
-    public ReportController(ReportService reports, CapacityService capacity) {
+    public ReportController(ReportService reports, CapacityService capacity, GroupGrowthService growth) {
         this.reports = reports;
         this.capacity = capacity;
+        this.growth = growth;
     }
 
     @GetMapping("/capacity")
     @Operation(summary = "Uso e folga dos números, grupos sem reserva e quantos números são necessários")
     public CapacityService.Capacity capacity() {
         return capacity.capacity(CurrentUser.requireTenantId());
+    }
+
+    @GetMapping("/groups")
+    @Operation(summary = "Participantes por dia dos grupos ativos: total e cada grupo (dias inclusivos, horário de Brasília)")
+    public GroupGrowthService.GrowthReport groups(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return growth.growth(CurrentUser.requireTenantId(), from, to);
     }
 
     @GetMapping("/publications")
