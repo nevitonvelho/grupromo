@@ -73,6 +73,10 @@ class MercadoLivreClientTest {
     void stopsWhenTheSiteAsksForVerification() {
         redirect("https://www.mercadolivre.com.br/gz/account-verification?go=x");
         assertReason(Reason.CREDENTIALS);
+        redirect("https://www.mercadolivre.com.br/jms/mlb/lgz/login?go=x");
+        assertThatThrownBy(() -> client.find(SESSION, KEY, URL)).hasMessageContaining("não aceitou o login");
+        page("<h1 class='ui-pdp-title'>A</h1><div class='g-recaptcha'></div>");
+        assertThat(client.find(SESSION, KEY, URL)).isPresent(); // o produto apareceu: não é bloqueio
         page("<form action='/captcha/check'></form>");
         assertReason(Reason.CREDENTIALS);
         setUp();

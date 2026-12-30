@@ -34,8 +34,8 @@ public class MercadoLivreClient {
     private static final int MAX_BYTES = 6 * 1024 * 1024;
     private static final String USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
             + "Chrome/143.0.0.0 Safari/537.36";
-    private static final Pattern VERIFICATION = Pattern.compile(
-            "account-verification|captcha|/login|/registration|/jms/", Pattern.CASE_INSENSITIVE);
+    private static final Pattern VERIFICATION = Pattern.compile("account-verification|captcha", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LOGIN = Pattern.compile("/login|/registration|/jms/", Pattern.CASE_INSENSITIVE);
     /** Os mesmos avisos que a extensão reconhece (page/collect.js). */
     private static final Pattern OUT = Pattern.compile(
             "esgotado|indispon[ií]vel|não disponível|sem estoque|(publicação|anúncio) (pausad|finalizad)[oa]",
@@ -66,8 +66,14 @@ public class MercadoLivreClient {
             if (!isStore(uri)) {
                 throw unavailable("O Mercado Livre abriu um endereço inesperado.");
             }
-            if (uri.getPath() != null && VERIFICATION.matcher(uri.getPath()).find()) {
-                throw blocked();
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            if (VERIFICATION.matcher(path).find()) {
+                throw verification("página " + path);
+            }
+            if (LOGIN.matcher(path).find()) {
+                log.warn("Mercado Livre: sessão não aceita (página {})", path);
+                throw new StoreException(Reason.CREDENTIALS, "O Mercado Livre não aceitou o login enviado: para o servidor, "
+                        + "ele aparece como desconectado. Entre de novo no site e envie o login outra vez pela extensão.");
             }
             Page page = get(uri, c.secret());
             if (page.status() >= 300 && page.status() < 400 && page.location() != null) {
@@ -85,7 +91,7 @@ public class MercadoLivreClient {
                 case 404, 410 -> {
                     return Optional.empty();
                 }
-                case 401, 403 -> throw blocked();
+                case 401, 403 -> throw verification("HTTP " + page.status());
                 case 429 -> throw new StoreException(Reason.THROTTLED,
                         "O Mercado Livre limitou as consultas. Aguarde um pouco e tente de novo.");
                 default -> {
@@ -115,9 +121,6 @@ public class MercadoLivreClient {
 
     private StoreProduct read(String html, String key, URI uri) {
         Document page = Jsoup.parse(html, uri.toString());
-        if (page.selectFirst("form[action*=captcha], #captcha, .g-recaptcha") != null) {
-            throw blocked();
-        }
         // O anúncio pode ter acabado e levar a outro: nunca usar o preço de outro produto.
         String id = key.substring(key.indexOf("MLB") + 3);
         if (!Pattern.compile("MLB-?" + id + "(?!\\d)", Pattern.CASE_INSENSITIVE).matcher(uri.getPath()).find()) {
@@ -125,6 +128,10 @@ public class MercadoLivreClient {
         }
         Element heading = page.selectFirst(".ui-pdp-title");
         if (heading == null || heading.text().isBlank()) {
+            // Só sem o produto: uma página normal também pode carregar o reCAPTCHA de algum formulário.
+            if (page.selectFirst("form[action*=captcha], #captcha, .g-recaptcha") != null) {
+                throw verification("captcha na página");
+            }
             throw unavailable("A página do Mercado Livre não mostrou o produto.");
         }
         BigDecimal price = amount(page.selectFirst(
@@ -203,9 +210,11 @@ public class MercadoLivreClient {
                 && (host.equals("mercadolivre.com.br") || host.endsWith(".mercadolivre.com.br"));
     }
 
-    private static StoreException blocked() {
-        return new StoreException(Reason.CREDENTIALS, "O Mercado Livre pediu login ou verificação, e a conferência "
-                + "automática parou. Abra o site no navegador, conclua o que ele pedir e envie o login de novo pela extensão.");
+    /** {@code where} vai só para o log: caminho ou status, nunca cookies nem parâmetros. */
+    private static StoreException verification(String where) {
+        log.warn("Mercado Livre: verificação pedida ({})", where);
+        return new StoreException(Reason.CREDENTIALS, "O Mercado Livre pediu uma verificação de segurança ao servidor do "
+                + "Grupromo e não mostrou o produto. A conferência automática por aqui fica parada; pela extensão, continua.");
     }
 
     private static StoreException unavailable(String message) {
