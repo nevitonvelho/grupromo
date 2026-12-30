@@ -31,7 +31,8 @@ public final class TemplateDtos {
     public record OfferDraft(@Size(max = 160) String title, @Size(max = 2000) String description,
                              BigDecimal originalPrice, BigDecimal promoPrice, @Size(max = 60) String coupon,
                              @Size(max = 2048) String productUrl, Marketplace marketplace,
-                             @Size(max = 60) String category, boolean hasImage) {
+                             @Size(max = 60) String category, boolean hasImage, boolean couponDeal,
+                             BigDecimal minPurchase, java.time.Instant validUntil) {
     }
 
     /**

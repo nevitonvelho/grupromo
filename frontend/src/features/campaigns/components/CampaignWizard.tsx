@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, App, Button, Calendar, Checkbox, DatePicker, Descriptions, Drawer, Empty, Flex, Input, InputNumber, Radio, Select, Space,
+  Alert, App, Button, Calendar, Checkbox, DatePicker, Descriptions, Drawer, Empty, Flex, Input, InputNumber, Radio, Segmented, Select, Space,
   Steps, Switch, Table, Tag, TimePicker, Tooltip, Typography,
 } from 'antd';
 import type { TableProps } from 'antd';
@@ -541,13 +541,14 @@ function OffersStep({ selected, pinned, onPin, onChange }: {
   const [loadingAll, setLoadingAll] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const offers = useOffers({ search: search || undefined, status: 'ACTIVE', page, size: 10 });
+  const [coupons, setCoupons] = useState(false);
+  const offers = useOffers({ search: search || undefined, status: 'ACTIVE', coupons, page, size: 10 });
   async function selectAll() {
     setLoadingAll(true);
     try {
       const rows: Offer[] = [];
       for (let p = 0; ; p++) {
-        const r = await offersApi.list({ search: search || undefined, status: 'ACTIVE', page: p, size: 100 });
+        const r = await offersApi.list({ search: search || undefined, status: 'ACTIVE', coupons, page: p, size: 100 });
         rows.push(...r.items);
         if (r.items.length === 0 || rows.length >= r.total) break;
       }
@@ -572,7 +573,8 @@ function OffersStep({ selected, pinned, onPin, onChange }: {
       ),
     },
     { title: 'Loja', key: 'mk', width: 140, render: (_, o) => o.marketplaceLabel },
-    { title: 'Preço', key: 'price', width: 120, render: (_, o) => formatBRL(o.promoPrice) },
+    coupons ? { title: 'Código', key: 'code', width: 140, render: (_, o) => o.coupon ?? 'Pelo link' }
+      : { title: 'Preço', key: 'price', width: 120, render: (_, o) => formatBRL(o.promoPrice) },
     {
       title: 'Fixar', key: 'pin', width: 80, align: 'center',
       render: (_, o) => {
@@ -591,10 +593,14 @@ function OffersStep({ selected, pinned, onPin, onChange }: {
   return (
     <Flex vertical gap={12}>
       <Flex justify="space-between" align="center" wrap gap={8}>
-        <Input.Search placeholder="Buscar oferta" allowClear style={{ maxWidth: 320 }}
-          onSearch={(v) => { setSearch(v.trim()); setPage(0); }} />
         <Space wrap>
-          <Typography.Text type="secondary">{selected.length} selecionada(s) · só ofertas ativas aparecem aqui</Typography.Text>
+          <Segmented value={coupons} onChange={(v) => { setCoupons(v); setPage(0); }}
+            options={[{ value: false, label: 'Produtos' }, { value: true, label: 'Cupons' }]} />
+          <Input.Search placeholder={coupons ? 'Buscar cupom' : 'Buscar oferta'} allowClear style={{ maxWidth: 320 }}
+            onSearch={(v) => { setSearch(v.trim()); setPage(0); }} />
+        </Space>
+        <Space wrap>
+          <Typography.Text type="secondary">{selected.length} selecionada(s) · só {coupons ? 'cupons ativos' : 'ofertas ativas'} aparecem aqui</Typography.Text>
           <Button size="small" loading={loadingAll} disabled={!offers.data?.total} onClick={() => void selectAll()}>
             Selecionar todas ({offers.data?.total ?? 0})</Button>
           {selected.length > 0 && <Button size="small" onClick={() => onChange([], [])}>Limpar</Button>}
@@ -605,7 +611,7 @@ function OffersStep({ selected, pinned, onPin, onChange }: {
           onChange: (keys, rows) => onChange(keys as string[], rows.filter(Boolean)) }}
         pagination={{ current: page + 1, pageSize: 10, total: offers.data?.total, onChange: (p) => setPage(p - 1),
           showSizeChanger: false }}
-        locale={{ emptyText: <Empty description="Nenhuma oferta ativa. Cadastre ofertas na tela Ofertas." /> }} />
+        locale={{ emptyText: <Empty description={coupons ? 'Nenhum cupom ativo. Cadastre na tela Cupons.' : 'Nenhuma oferta ativa. Cadastre ofertas na tela Ofertas.'} /> }} />
     </Flex>
   );
 }

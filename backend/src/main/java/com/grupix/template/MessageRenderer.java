@@ -1,6 +1,9 @@
 package com.grupix.template;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.LinkedHashMap;
@@ -23,7 +26,7 @@ public final class MessageRenderer {
     /** Variáveis disponíveis, na ordem exibida ao cliente. */
     public static final List<String> VARIABLES = List.of(
             "titulo", "descricao", "preco_original", "preco_promocional", "desconto", "cupom", "link",
-            "marketplace", "categoria");
+            "marketplace", "categoria", "compra_minima", "validade");
 
     /** Limite de legenda de imagem no WhatsApp; sem imagem, o limite de texto é 4096. */
     public static final int CAPTION_LIMIT = 1024;
@@ -31,13 +34,22 @@ public final class MessageRenderer {
 
     private static final Pattern VARIABLE = Pattern.compile("\\{([a-z_]+)}");
 
+    private static final DateTimeFormatter VALIDITY = DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm")
+            .withZone(ZoneId.of("America/Sao_Paulo"));
+
     private MessageRenderer() {
     }
 
     /** Dados da oferta usados no texto. Campos opcionais podem ser {@code null}. */
     public record OfferData(String title, String description, BigDecimal originalPrice, BigDecimal promoPrice,
                             Integer discountPercent, String coupon, String link, String marketplace,
-                            String category) {
+                            String category, BigDecimal minPurchase, Instant validUntil) {
+
+        public OfferData(String title, String description, BigDecimal originalPrice, BigDecimal promoPrice,
+                         Integer discountPercent, String coupon, String link, String marketplace, String category) {
+            this(title, description, originalPrice, promoPrice, discountPercent, coupon, link, marketplace, category,
+                    null, null);
+        }
 
         Map<String, String> values() {
             Map<String, String> v = new LinkedHashMap<>();
@@ -50,6 +62,8 @@ public final class MessageRenderer {
             v.put("link", link);
             v.put("marketplace", marketplace);
             v.put("categoria", category);
+            v.put("compra_minima", price(minPurchase));
+            v.put("validade", validUntil == null ? null : VALIDITY.format(validUntil));
             return v;
         }
     }

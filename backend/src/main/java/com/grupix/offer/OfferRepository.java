@@ -36,6 +36,12 @@ public interface OfferRepository extends JpaRepository<Offer, UUID>, JpaSpecific
     List<Offer> findSamples(@Param("tenantId") UUID tenantId, @Param("store") String store,
                             org.springframework.data.domain.Limit limit);
 
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Offer o set o.status = com.grupix.offer.OfferStatus.INACTIVE, o.unavailableReason = :reason, o.updatedAt = :now
+             where o.couponDeal = true and o.status = com.grupix.offer.OfferStatus.ACTIVE and o.validUntil <= :now""")
+    int expireCoupons(@Param("now") java.time.Instant now, @Param("reason") String reason);
+
     @Query("""
             select distinct o.category from Offer o
              where o.tenantId = :tenantId and o.category is not null

@@ -27,6 +27,7 @@ import com.grupix.media.MediaService;
 import com.grupix.media.MediaService.StoredMedia;
 import com.grupix.offer.Offer;
 import com.grupix.offer.OfferRepository;
+import com.grupix.offer.OfferService;
 import com.grupix.offer.OfferStatus;
 import com.grupix.shared.error.BusinessException;
 import com.grupix.store.CloneProducts;
@@ -245,6 +246,9 @@ public class PublicationProcessor {
             return cancel(p, offer.getUnavailableReason() == null ? "A oferta foi desativada."
                     : offer.getUnavailableReason() + " Não enviamos e seguimos para a próxima da fila.");
         }
+        if (offer.isExpired(now)) {
+            return cancel(p, OfferService.EXPIRED + " Não enviamos e seguimos para a próxima da fila.");
+        }
         WhatsAppGroup group = p.getGroupId() == null ? null : groups.findById(p.getGroupId()).orElse(null);
         if (group == null) {
             return cancel(p, "O grupo foi excluído.");
@@ -303,7 +307,7 @@ public class PublicationProcessor {
         List<WhatsAppInstance> fresh = connected.stream().filter(i -> !failedBefore.contains(i.getId())).toList();
         List<WhatsAppInstance> candidates = fresh.isEmpty() ? connected : fresh;
 
-        String text = MessageRenderer.render(c.getMessageBody(), TemplateService.toData(offer));
+        String text = TemplateService.text(c.getMessageBody(), offer);
         StoredMedia image = null;
         if (offer.getImageId() != null) {
             try {

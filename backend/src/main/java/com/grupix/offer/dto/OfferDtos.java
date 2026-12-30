@@ -44,6 +44,22 @@ public final class OfferDtos {
             @Size(max = 2048) String sourceUrl) {
     }
 
+    /** Cupom da loja. {@code title} é o desconto ("R$ 20 OFF em eletrônicos"); sem código = ativado pelo link. */
+    public record CouponRequest(
+            @NotBlank(message = "Informe o desconto") @Size(max = 160, message = "Use no máximo 160 caracteres")
+            String title,
+            @Size(max = 60, message = "Use no máximo 60 caracteres") String coupon,
+            @NotBlank(message = "Informe o link") @Size(max = 2048, message = "Link muito longo") String productUrl,
+            Marketplace marketplace,
+            @DecimalMin(value = "0.01", message = "Informe um valor maior que zero")
+            @DecimalMax(value = "9999999999.99", message = "Valor muito alto")
+            @Digits(integer = 10, fraction = 2, message = "Use no máximo 2 casas decimais") BigDecimal minPurchase,
+            Instant validUntil,
+            @Size(max = 2000, message = "Use no máximo 2000 caracteres") String description,
+            UUID imageId,
+            OfferStatus status) {
+    }
+
     /**
      * Resultado da conferência de preço na loja (extensão). {@code available=false}: produto esgotado,
      * a oferta é desativada. {@code reactivate}: reativa uma oferta inativa com o preço novo.
@@ -73,13 +89,15 @@ public final class OfferDtos {
                                 BigDecimal promoPrice, Integer discountPercent, String coupon, String productUrl,
                                 Marketplace marketplace, String marketplaceLabel, String category, UUID imageId,
                                 OfferStatus status, String sourceKey, String sourceUrl, Instant priceCheckedAt,
-                                String unavailableReason, Instant createdAt, Instant updatedAt) {
+                                String unavailableReason, boolean couponDeal, BigDecimal minPurchase,
+                                Instant validUntil, Instant createdAt, Instant updatedAt) {
 
         public static OfferResponse of(Offer o) {
             return new OfferResponse(o.getId(), o.getTitle(), o.getDescription(), o.getOriginalPrice(),
                     o.getPromoPrice(), o.discountPercent(), o.getCoupon(), o.getProductUrl(), o.getMarketplace(),
                     o.getMarketplace().label(), o.getCategory(), o.getImageId(), o.getStatus(), o.getSourceKey(),
-                    o.getSourceUrl(), o.getPriceCheckedAt(), o.getUnavailableReason(), o.getCreatedAt(),
+                    o.getSourceUrl(), o.getPriceCheckedAt(), o.getUnavailableReason(), o.isCouponDeal(),
+                    o.getMinPurchase(), o.getValidUntil(), o.getCreatedAt(),
                     o.getUpdatedAt());
         }
     }

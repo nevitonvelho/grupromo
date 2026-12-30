@@ -37,6 +37,23 @@ public class TemplateService {
             🛒 Confira aqui:
             {link}""";
 
+    /** Texto dos cupons quando o modelo escolhido é de produto (não usa {compra_minima} nem {validade}). */
+    static final String COUPON_BODY = """
+            🎟️ *CUPOM {marketplace}*
+
+            *{titulo}*
+            🛍️ Em compras a partir de R$ {compra_minima}
+
+            🔑 Código: *{cupom}*
+            ⏰ Válido até {validade}
+
+            {descricao}
+
+            👉 Use aqui:
+            {link}
+
+            _Sujeito à disponibilidade e às regras da loja._""";
+
     static final OfferData SAMPLE = new OfferData("Fone de Ouvido Bluetooth com Cancelamento de Ruído",
             "Bateria para 30 horas e estojo de recarga.", new BigDecimal("299.90"), new BigDecimal("179.90"), 40,
             "FONE40", "https://www.exemplo.com.br/produto/123", Marketplace.AMAZON.label(), "Eletrônicos");
@@ -114,18 +131,21 @@ public class TemplateService {
         }
         OfferData data;
         boolean hasImage;
+        boolean coupon = false;
         if (request.offerId() != null) {
             Offer offer = offers.require(tenantId, request.offerId());
             data = toData(offer);
+            coupon = offer.isCouponDeal();
             hasImage = offer.getImageId() != null;
         } else if (request.offer() != null) {
             data = toData(request.offer());
+            coupon = request.offer().couponDeal();
             hasImage = request.offer().hasImage();
         } else {
             data = SAMPLE;
             hasImage = true;
         }
-        String text = MessageRenderer.render(body, data);
+        String text = MessageRenderer.render(bodyFor(body, coupon), data);
         int limit = hasImage ? MessageRenderer.CAPTION_LIMIT : MessageRenderer.TEXT_LIMIT;
         return new PreviewResponse(text, text.length(), limit, text.length() > limit, hasImage,
                 List.copyOf(MessageRenderer.unknownVariables(body)));
@@ -135,12 +155,22 @@ public class TemplateService {
     @Transactional
     public String render(UUID tenantId, UUID templateId, Offer offer) {
         String body = templateId != null ? find(tenantId, templateId).getBody() : defaultBody(tenantId);
-        return MessageRenderer.render(body, toData(offer));
+        return text(body, offer);
     }
 
-    public static OfferData toData(Offer o) {
+    /** Texto de uma oferta ou cupom com o modelo da campanha. */
+    public static String text(String body, Offer offer) {
+        return MessageRenderer.render(bodyFor(body, offer.isCouponDeal()), toData(offer));
+    }
+
+    private static String bodyFor(String body, boolean coupon) {
+        return coupon && !body.contains("{compra_minima}") && !body.contains("{validade}") ? COUPON_BODY : body;
+    }
+
+    private static OfferData toData(Offer o) {
         return new OfferData(o.getTitle(), o.getDescription(), o.getOriginalPrice(), o.getPromoPrice(),
-                o.discountPercent(), o.getCoupon(), o.getProductUrl(), o.getMarketplace().label(), o.getCategory());
+                o.discountPercent(), o.getCoupon(), o.getProductUrl(), o.getMarketplace().label(), o.getCategory(),
+                o.getMinPurchase(), o.getValidUntil());
     }
 
     private static OfferData toData(OfferDraft d) {
@@ -153,7 +183,8 @@ public class TemplateService {
         Marketplace marketplace = d.marketplace() != null ? d.marketplace()
                 : d.productUrl() != null ? Marketplace.detect(d.productUrl()) : null;
         return new OfferData(d.title(), d.description(), d.originalPrice(), d.promoPrice(), discount, d.coupon(),
-                d.productUrl(), marketplace == null ? null : marketplace.label(), d.category());
+                d.productUrl(), marketplace == null ? null : marketplace.label(), d.category(),
+                d.minPurchase(), d.validUntil());
     }
 
     private String defaultBody(UUID tenantId) {

@@ -11,6 +11,7 @@ import { WhatsAppPage } from '@/features/whatsapp/WhatsAppPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { GroupsPage } from '@/features/groups/GroupsPage';
 import { OffersPage } from '@/features/offers/OffersPage';
+import { CouponsPage } from '@/features/offers/CouponsPage';
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage';
 import { SchedulesPage } from '@/features/campaigns/SchedulesPage';
 import { HistoryPage } from '@/features/campaigns/HistoryPage';
@@ -26,6 +27,7 @@ const IMPLEMENTED: Record<string, React.ReactNode> = {
   groups: <GroupsPage />,
   links: <GroupLinksPage />,
   offers: <OffersPage />,
+  coupons: <CouponsPage />,
   campaigns: <CampaignsPage />,
   schedules: <SchedulesPage />,
   history: <HistoryPage />,

@@ -119,6 +119,9 @@ public class OfferStoreChecker {
     }
 
     private static Optional<Target> target(Offer offer) {
+        if (offer.isCouponDeal()) {
+            return Optional.empty(); // o link leva a uma página de cupons, não a um produto
+        }
         if (MercadoLivreClient.isShareLink(offer.getProductUrl())) {
             String key = offer.getSourceKey();
             return Optional.of(new Target(Marketplace.MERCADO_LIVRE,

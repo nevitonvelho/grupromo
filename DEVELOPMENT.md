@@ -410,6 +410,15 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   da página pública desse link. Se o site recusar a sessão, para até um novo envio do login ou “Testar”.
 - Fora do escopo: Amazon.
 
+## Cupons (V28, 29/12/2026, pedido do cliente)
+
+- Um cupom é uma linha de `offers` com `is_coupon`, sem preço, com compra mínima e validade. Assim usa as mesmas
+  campanhas, filas, fixadas e histórico. As listas de ofertas só trazem produtos, salvo com `coupons=true`.
+- **Texto:** se o modelo da campanha usa `{compra_minima}` ou `{validade}`, vale para os cupons; senão eles saem com
+  `TemplateService.COUPON_BODY`, para uma campanha poder misturar produtos e cupons.
+- **Validade:** `CouponExpirer` desativa os vencidos a cada 30 s e o envio confere de novo na hora. A validade é a que o
+  cliente informou: não há como confirmar na loja se o cupom ainda vale. O link não é conferido como produto.
+
 ## Crescimento dos grupos (V25, 29/12/2026, pedido do cliente)
 - **Relatórios → Grupos**: participantes por dia, variação diária e comparação entre os grupos **ativos**; geral ou por grupo.
 - `group_member_days` guarda a última contagem de cada dia. Um gatilho em `whatsapp_groups` registra toda leitura

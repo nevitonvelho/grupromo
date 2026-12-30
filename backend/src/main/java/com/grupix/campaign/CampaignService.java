@@ -391,7 +391,7 @@ public class CampaignService {
             throw unprocessable("unknown-variable", "Variável desconhecida: {" + String.join("}, {", unknown) + "}.");
         }
         for (Offer o : draft ? List.<Offer>of() : offerById.values()) {
-            String text = MessageRenderer.render(body, TemplateService.toData(o));
+            String text = TemplateService.text(body, o);
             int limit = o.getImageId() != null ? MessageRenderer.CAPTION_LIMIT : MessageRenderer.TEXT_LIMIT;
             if (text.isBlank()) {
                 throw unprocessable("message-empty", "O texto fica vazio para a oferta “" + o.getTitle() + "”.");

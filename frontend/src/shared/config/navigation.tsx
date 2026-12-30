@@ -9,6 +9,7 @@ import {
   NotificationOutlined,
   SettingOutlined,
   ShoppingOutlined,
+  TagOutlined,
   TeamOutlined,
   WhatsAppOutlined,
 } from '@ant-design/icons';
@@ -36,6 +37,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: 'Link fixo para landing pages que cria grupos novos quando o atual enche.' },
   { key: 'offers', path: '/ofertas', label: 'Ofertas', icon: <ShoppingOutlined />, stage: 4,
     summary: 'Cadastre ofertas com preço, imagem e link, e personalize modelos de mensagem.' },
+  { key: 'coupons', path: '/cupons', label: 'Cupons', icon: <TagOutlined />, stage: 5,
+    summary: 'Cadastre cupons das lojas, com validade, e use nas campanhas.' },
   { key: 'campaigns', path: '/campanhas', label: 'Campanhas', icon: <NotificationOutlined />, stage: 5,
     summary: 'Combine ofertas, grupos e números em campanhas com frequência e intervalos.' },
   { key: 'schedules', path: '/agendamentos', label: 'Agendamentos', icon: <CalendarOutlined />, stage: 5,

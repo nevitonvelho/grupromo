@@ -36,7 +36,8 @@ public class Offer implements Persistable<UUID> {
     @Column(name = "original_price", precision = 12, scale = 2)
     private BigDecimal originalPrice;
 
-    @Column(name = "promo_price", nullable = false, precision = 12, scale = 2)
+    /** Vazio só nos cupons. */
+    @Column(name = "promo_price", precision = 12, scale = 2)
     private BigDecimal promoPrice;
 
     @Column(length = 60)
@@ -74,6 +75,16 @@ public class Offer implements Persistable<UUID> {
     @Column(name = "unavailable_reason", length = 200)
     private String unavailableReason;
 
+    /** Cupom da loja: sem preço, com compra mínima e validade. */
+    @Column(name = "is_coupon", nullable = false, updatable = false)
+    private boolean couponDeal;
+
+    @Column(name = "min_purchase", precision = 12, scale = 2)
+    private BigDecimal minPurchase;
+
+    @Column(name = "valid_until")
+    private Instant validUntil;
+
     @Column(name = "created_by", updatable = false)
     private UUID createdBy;
 
@@ -97,11 +108,28 @@ public class Offer implements Persistable<UUID> {
         this.createdBy = createdBy;
     }
 
+    static Offer newCoupon(UUID tenantId, UUID createdBy) {
+        Offer coupon = new Offer(tenantId, createdBy);
+        coupon.couponDeal = true;
+        return coupon;
+    }
+
+    void couponTerms(BigDecimal minPurchase, Instant validUntil) {
+        this.minPurchase = minPurchase;
+        this.validUntil = validUntil;
+    }
+
+    public boolean isExpired(Instant now) {
+        return validUntil != null && !validUntil.isAfter(now);
+    }
+
     /** Cópia com os mesmos dados (inclusive a imagem), como nova oferta. */
     public Offer duplicate(UUID userId, String newTitle) {
         Offer copy = new Offer(tenantId, userId);
         copy.update(newTitle, description, originalPrice, promoPrice, coupon, productUrl, marketplace, category,
                 imageId, status);
+        copy.couponDeal = couponDeal;
+        copy.couponTerms(minPurchase, validUntil);
         copy.sourceKey = sourceKey;
         copy.sourceUrl = sourceUrl;
         copy.priceCheckedAt = priceCheckedAt;
@@ -237,6 +265,18 @@ public class Offer implements Persistable<UUID> {
 
     public String getSourceUrl() {
         return sourceUrl;
+    }
+
+    public boolean isCouponDeal() {
+        return couponDeal;
+    }
+
+    public BigDecimal getMinPurchase() {
+        return minPurchase;
+    }
+
+    public Instant getValidUntil() {
+        return validUntil;
     }
 
     public String getUnavailableReason() {

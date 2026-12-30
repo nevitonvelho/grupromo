@@ -2,6 +2,7 @@ package com.grupix.offer;
 
 import com.grupix.audit.AuditService;
 import com.grupix.media.MediaService;
+import com.grupix.offer.dto.OfferDtos.CouponRequest;
 import com.grupix.offer.dto.OfferDtos.OfferPage;
 import com.grupix.offer.dto.OfferDtos.PriceCheckRequest;
 import com.grupix.offer.dto.OfferDtos.PriceCheckResponse;
@@ -43,7 +44,7 @@ public class OfferService {
     }
 
     public record Filter(String search, Marketplace marketplace, OfferStatus status, String category,
-                         boolean unavailable) {
+                         boolean unavailable, boolean coupons) {
     }
 
     /** Limite de uma exclusão em massa (e da seleção de todas as ofertas de um filtro). */
@@ -66,7 +67,8 @@ public class OfferService {
     }
 
     private static Specification<Offer> matching(UUID tenantId, Filter filter) {
-        Specification<Offer> spec = (root, q, cb) -> cb.equal(root.get("tenantId"), tenantId);
+        Specification<Offer> spec = (root, q, cb) -> cb.and(cb.equal(root.get("tenantId"), tenantId),
+                cb.equal(root.get("couponDeal"), filter.coupons()));
         if (filter.search() != null && !filter.search().isBlank()) {
             String pattern = "%" + filter.search().strip().toLowerCase(Locale.ROOT)
                     .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
@@ -122,7 +124,7 @@ public class OfferService {
 
     @Transactional
     public OfferResponse update(UUID tenantId, UUID userId, UUID id, OfferRequest request) {
-        Offer offer = find(tenantId, id);
+        Offer offer = findProduct(tenantId, id);
         apply(tenantId, offer, request);
         ProductSource source = ProductSource.of(request.sourceKey(), request.sourceUrl());
         if (source != null) {
@@ -130,6 +132,41 @@ public class OfferService {
         }
         audit.record(tenantId, userId, "OFFER_UPDATED", "offer", id, Map.of("title", offer.getTitle()));
         return OfferResponse.of(offer);
+    }
+
+    public static final String EXPIRED = "O cupom venceu.";
+
+    /** {@code id} vazio = cupom novo. */
+    @Transactional
+    public OfferResponse saveCoupon(UUID tenantId, UUID userId, UUID id, CouponRequest r) {
+        Offer coupon = id == null ? Offer.newCoupon(tenantId, userId) : find(tenantId, id);
+        if (!coupon.isCouponDeal()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "not-found", "Cupom não encontrado.");
+        }
+        OfferStatus status = r.status() != null ? r.status() : OfferStatus.ACTIVE;
+        if (status == OfferStatus.ACTIVE && r.validUntil() != null && !r.validUntil().isAfter(Instant.now())) {
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "coupon-expired",
+                    "A validade já passou. Informe uma data futura ou deixe o cupom inativo.");
+        }
+        String url = validateUrl(r.productUrl());
+        if (r.imageId() != null) {
+            media.require(tenantId, r.imageId());
+        }
+        coupon.update(r.title().strip(), blankToNull(r.description()), null, null, blankToNull(r.coupon()), url,
+                r.marketplace() != null ? r.marketplace() : Marketplace.detect(url), null, r.imageId(), status);
+        coupon.couponTerms(r.minPurchase(), r.validUntil());
+        if (id == null) {
+            repository.save(coupon);
+        }
+        audit.record(tenantId, userId, id == null ? "COUPON_CREATED" : "COUPON_UPDATED", "offer", coupon.getId(),
+                Map.of("title", coupon.getTitle()));
+        return OfferResponse.of(coupon);
+    }
+
+    /** Desativa os cupons que passaram da validade. */
+    @Transactional
+    public int expireCoupons(Instant now) {
+        return repository.expireCoupons(now, EXPIRED);
     }
 
     @Transactional
@@ -171,7 +208,7 @@ public class OfferService {
     /** {@code userId} vazio: conferência automática, antes do envio. */
     @Transactional
     public PriceCheckResponse checkPrice(UUID tenantId, UUID userId, UUID id, PriceCheckRequest r, String unavailableReason) {
-        Offer offer = find(tenantId, id);
+        Offer offer = findProduct(tenantId, id);
         ProductSource source = ProductSource.of(r.sourceKey(), r.sourceUrl());
         if (source != null) {
             offer.linkSource(source);
@@ -263,6 +300,15 @@ public class OfferService {
                     "Informe um link completo, começando com https://");
         }
         return url;
+    }
+
+    /** Cupom não tem preço: não passa pelas ações de produto. */
+    private Offer findProduct(UUID tenantId, UUID id) {
+        Offer offer = find(tenantId, id);
+        if (offer.isCouponDeal()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "not-found", "Oferta não encontrada.");
+        }
+        return offer;
     }
 
     private Offer find(UUID tenantId, UUID id) {

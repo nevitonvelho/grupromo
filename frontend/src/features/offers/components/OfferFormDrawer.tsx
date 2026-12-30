@@ -44,7 +44,7 @@ const EMPTY: OfferForm = {
 
 function toForm(o: Offer): OfferForm {
   return {
-    productUrl: o.productUrl, title: o.title, originalPrice: o.originalPrice, promoPrice: o.promoPrice, coupon: o.coupon ?? '',
+    productUrl: o.productUrl, title: o.title, originalPrice: o.originalPrice, promoPrice: o.promoPrice as number, coupon: o.coupon ?? '',
     marketplace: o.marketplace, category: o.category ?? '', description: o.description ?? '', imageId: o.imageId,
     active: o.status === 'ACTIVE',
   };

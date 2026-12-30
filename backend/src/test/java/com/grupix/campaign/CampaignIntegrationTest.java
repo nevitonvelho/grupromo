@@ -1137,6 +1137,53 @@ class CampaignIntegrationTest {
         verify(meli, times(1)).createLink(any(), eq(page));
     }
 
+    @Autowired com.grupix.campaign.worker.CouponExpirer expirer;
+
+    @Test
+    void couponGoesOutInACampaignWithItsOwnTextAndLeavesWhenItExpires() throws Exception {
+        String until = Instant.now().plusSeconds(86_400).toString();
+        // Link meli.la: não pode ser conferido como produto.
+        Map<String, Object> c = new java.util.HashMap<>(Map.of("title", "R$ 20 OFF", "coupon", "CASA20",
+                "productUrl", "https://meli.la/2abcDEF", "minPurchase", "99.00", "validUntil", until));
+        String coupon = read(mvc.perform(auth(post("/api/v1/coupons")).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(c))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.marketplace").value("MERCADO_LIVRE"))).get("id").asText();
+        mvc.perform(auth(get("/api/v1/offers"))).andExpect(jsonPath("$.items[*].id").value(org.hamcrest.Matchers.not(
+                org.hamcrest.Matchers.hasItem(coupon))));
+        mvc.perform(auth(get("/api/v1/offers?coupons=true"))).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(auth(post("/api/v1/offers/" + coupon + "/price")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"promoPrice\":10}")).andExpect(status().isNotFound());
+        clearInvocations(meli);
+
+        String id = createCampaign(body(List.of(coupon), List.of(groupIds.get("Grupo Um")), List.of(instanceA)), 201)
+                .at("/summary/id").asText();
+        runUntilQueued().forEach(processor::process);
+        assertThat(statuses(publications("campaignId=" + id))).containsExactly("SENT");
+        verify(evolution).sendText(anyString(), anyString(), org.mockito.ArgumentMatchers.argThat(t ->
+                t.contains("*CUPOM Mercado Livre*") && t.contains("*CASA20*") && t.contains("a partir de R$ 99,00")
+                        && t.contains("Válido até") && !t.contains("Por *R$")));
+        org.mockito.Mockito.verifyNoInteractions(meli);
+
+        // Venceu com o envio na fila: não sai, e o cupom fica inativo.
+        String second = createCampaign(body(List.of(coupon), List.of(groupIds.get("Grupo Dois")), List.of(instanceA)), 201)
+                .at("/summary/id").asText();
+        List<UUID> queued = runUntilQueued();
+        jdbc.update("update offers set valid_until = now() - interval '1 second' where id = ?::uuid", coupon);
+        queued.forEach(processor::process);
+        assertThat(publications("campaignId=" + second).at("/items/0/errorMessage").asText()).contains("O cupom venceu");
+        expirer.tick();
+        mvc.perform(auth(get("/api/v1/offers/" + coupon))).andExpect(jsonPath("$.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.unavailableReason").value("O cupom venceu."));
+        c.put("validUntil", Instant.now().minusSeconds(5).toString());
+        mvc.perform(auth(put("/api/v1/coupons/" + coupon)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(c))).andExpect(jsonPath("$.code").value("coupon-expired"));
+        c.put("validUntil", until);
+        mvc.perform(auth(put("/api/v1/coupons/" + coupon)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(c))).andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(auth(put("/api/v1/coupons/" + offerId)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(c))).andExpect(status().isNotFound());
+    }
+
     private static StoreProduct meliProduct(String price, String page) {
         return new StoreProduct("MERCADO_LIVRE:MLB777", "Fone", new java.math.BigDecimal(price), null, null, null, true, null,
                 page, null, null, null);

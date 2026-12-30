@@ -38,7 +38,9 @@ public class TemplateController {
             new VariableInfo("cupom", "Cupom de desconto"),
             new VariableInfo("link", "Link do produto"),
             new VariableInfo("marketplace", "Loja (ex.: Amazon)"),
-            new VariableInfo("categoria", "Categoria"));
+            new VariableInfo("categoria", "Categoria"),
+            new VariableInfo("compra_minima", "Compra mínima do cupom (só em cupons)"),
+            new VariableInfo("validade", "Validade do cupom, ex.: 31/12 às 23:59 (só em cupons)"));
 
     private final TemplateService service;
 

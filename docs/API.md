@@ -76,6 +76,7 @@ de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/PO
 | GET | `/api/v1/groups/sync` | usuário de empresa | Situação da busca de grupos por número + totais |
 | GET | `/api/v1/offers` | usuário de empresa | Ofertas paginadas (`search` em título/cupom/categoria, `marketplace`, `status`, `category`) |
 | POST | `/api/v1/offers` | usuário de empresa | Cadastra; loja detectada pelo link se omitida (`invalid-price`, `invalid-url` → 422) |
+| POST / PUT | `/api/v1/coupons`, `/api/v1/coupons/{id}` | usuário de empresa | Cupom da loja: `title` (o desconto), `coupon` (código, opcional), `productUrl`, `marketplace`, `minPurchase`, `validUntil`, `description`, `imageId`, `status`. Validade passada com cupom ativo → `coupon-expired` 422. Listar: `GET /offers?coupons=true` (sem o parâmetro, só produtos); detalhe, duplicar e excluir são os de `/offers` |
 | GET / PUT / DELETE | `/api/v1/offers/{id}` | usuário de empresa | Detalhe / editar / excluir |
 | POST | `/api/v1/offers/{id}/duplicate` | usuário de empresa | Cópia com o título "(cópia)" e a mesma imagem |
 | GET | `/api/v1/offers/marketplaces`, `/api/v1/offers/categories` | usuário de empresa | Lojas / categorias já usadas |

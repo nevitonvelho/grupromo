@@ -12,7 +12,8 @@ export interface Offer {
   title: string;
   description?: string;
   originalPrice?: number;
-  promoPrice: number;
+  /** Ausente nos cupons. */
+  promoPrice?: number;
   discountPercent?: number;
   coupon?: string;
   productUrl: string;
@@ -27,6 +28,10 @@ export interface Offer {
   priceCheckedAt?: string;
   /** Por que saiu das campanhas sozinha: produto esgotado ou que não existe mais na loja. */
   unavailableReason?: string;
+  /** Cupom da loja: sem preço, com compra mínima e validade. */
+  couponDeal?: boolean;
+  minPurchase?: number;
+  validUntil?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,6 +64,19 @@ export interface OfferInput {
   sourceUrl?: string;
 }
 
+export interface CouponInput {
+  /** O desconto: "R$ 20 OFF em eletrônicos". */
+  title: string;
+  coupon?: string;
+  productUrl: string;
+  marketplace?: Marketplace;
+  minPurchase?: number;
+  validUntil?: string;
+  description?: string;
+  imageId?: string;
+  status: OfferStatus;
+}
+
 export interface OfferPage {
   items: Offer[];
   total: number;
@@ -72,6 +90,8 @@ export interface OfferFilters {
   status?: OfferStatus;
   /** Só as que saíram das campanhas porque o produto acabou na loja. */
   unavailable?: boolean;
+  /** Cupons no lugar das ofertas de produto. */
+  coupons?: boolean;
   page: number;
   size: number;
 }
@@ -107,6 +127,9 @@ export interface OfferDraft {
   marketplace?: Marketplace;
   category?: string;
   hasImage: boolean;
+  couponDeal?: boolean;
+  minPurchase?: number;
+  validUntil?: string;
 }
 
 export interface PreviewRequest {
@@ -187,6 +210,8 @@ export const offersApi = {
   list: (f: OfferFilters) => http.get<OfferPage>('/offers', { params: f }).then((r) => r.data),
   create: (input: OfferInput) => http.post<Offer>('/offers', input).then((r) => r.data),
   update: (id: string, input: OfferInput) => http.put<Offer>(`/offers/${id}`, input).then((r) => r.data),
+  createCoupon: (input: CouponInput) => http.post<Offer>('/coupons', input).then((r) => r.data),
+  updateCoupon: (id: string, input: CouponInput) => http.put<Offer>(`/coupons/${id}`, input).then((r) => r.data),
   duplicate: (id: string) => http.post<Offer>(`/offers/${id}/duplicate`).then((r) => r.data),
   /** Confere agora na API da loja; a loja pode demorar. */
   storeCheck: (id: string) => http.post<Offer>(`/offers/${id}/store-check`, null, { timeout: 45_000 }).then((r) => r.data),

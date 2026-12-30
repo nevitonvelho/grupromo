@@ -47,10 +47,11 @@ public class OfferController {
                           @RequestParam(required = false) OfferStatus status,
                           @RequestParam(required = false) String category,
                           @RequestParam(defaultValue = "false") boolean unavailable,
+                          @RequestParam(defaultValue = "false") boolean coupons,
                           @RequestParam(defaultValue = "0") int page,
                           @RequestParam(defaultValue = "20") int size) {
         return service.list(CurrentUser.requireTenantId(),
-                new OfferService.Filter(search, marketplace, status, category, unavailable), page, size);
+                new OfferService.Filter(search, marketplace, status, category, unavailable, coupons), page, size);
     }
 
     @GetMapping("/ids")
@@ -59,9 +60,10 @@ public class OfferController {
                           @RequestParam(required = false) Marketplace marketplace,
                           @RequestParam(required = false) OfferStatus status,
                           @RequestParam(required = false) String category,
-                          @RequestParam(defaultValue = "false") boolean unavailable) {
+                          @RequestParam(defaultValue = "false") boolean unavailable,
+                          @RequestParam(defaultValue = "false") boolean coupons) {
         return service.ids(CurrentUser.requireTenantId(),
-                new OfferService.Filter(search, marketplace, status, category, unavailable));
+                new OfferService.Filter(search, marketplace, status, category, unavailable, coupons));
     }
 
     @PostMapping("/bulk-delete")
