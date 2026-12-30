@@ -42,11 +42,13 @@ export function CampaignDetailDrawer({ id, onClose, onEdit }: {
           </Flex>
           <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
             { key: 'type', label: 'Agendamento', children: `${SCHEDULE_TYPE[s.scheduleType]} · ${scheduleSummary(s)}` },
-            { key: 'next', label: 'Próxima execução', children: s.nextRunAt
+            { key: 'next', label: 'Próxima execução', children: s.scheduleType === 'CLONE' ? 'Quando sair uma oferta nos grupos' : s.nextRunAt
               ? (s.status === 'PAUSED' ? 'Pausada: não publica até ser retomada' : nextRunLabel(s.nextRunAt)) : '—' },
             { key: 'window', label: 'Janela', children: s.windowStart ? `${s.windowStart.slice(0, 5)} às ${s.windowEnd?.slice(0, 5)}` : 'Qualquer horário' },
             { key: 'interval', label: 'Intervalo', children: `${s.intervalSeconds} s entre mensagens de um número` },
-            { key: 'offers', label: 'Ofertas', span: 2, children: <OfferQueue detail={c} /> },
+            s.scheduleType === 'CLONE'
+              ? { key: 'sources', label: 'Grupos acompanhados', span: 2, children: c.sources?.map((g) => g.name).join(', ') || '—' }
+              : { key: 'offers', label: 'Ofertas', span: 2, children: <OfferQueue detail={c} /> },
             { key: 'groups', label: `Publica em (${s.targets.filter((t) => t.active).length} grupo(s))`, span: 2, children: (
               <>
                 <CampaignTargets targets={s.targets} />
@@ -67,7 +69,8 @@ export function CampaignDetailDrawer({ id, onClose, onEdit }: {
             <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Publicações</Typography.Text>
             <PublicationsTable data={publications.data} loading={publications.isFetching} page={page} size={size}
               onPage={(p, sz) => { setPage(p); setSize(sz); }}
-              emptyText={s.nextRunAt ? `A primeira execução está prevista para ${dayjs(s.nextRunAt).format('DD/MM/YYYY HH:mm')}.` : undefined} />
+              emptyText={s.nextRunAt ? `A primeira execução está prevista para ${dayjs(s.nextRunAt).format('DD/MM/YYYY HH:mm')}.`
+                : s.scheduleType === 'CLONE' ? 'Nenhuma oferta clonada ainda.' : undefined} />
           </div>
         </Flex>
       )}

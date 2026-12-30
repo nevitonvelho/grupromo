@@ -394,6 +394,20 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
   Nesse caso vale a regra das 24 h acima. Sem a conexão, segue a conferência pela extensão. Não há busca de produtos.
 - Fora do escopo por enquanto: links encurtados na busca.
 
+## Clonagem de ofertas de grupos (V26, 29/12/2026, pedido do cliente)
+- **Campanhas → Clonar grupos**: campanha do tipo `CLONE`, sem horário nem ofertas do cadastro. Acompanha grupos
+  (`campaign_sources`) e publica nos grupos da empresa os produtos que aparecem neles, com o link, o texto, o preço e a
+  foto da própria empresa. Texto e arte de terceiros nunca são copiados. **Por enquanto só Shopee** (o link sai da API).
+- **Mensagens:** só os números que acompanham grupos (um por grupo) recebem `MESSAGES_UPSERT`; `CloneListeners` liga e
+  desliga, trocando o segredo do webhook. `CloneIntake` descarta tudo que não vier de um grupo acompanhado e guarda
+  apenas o link da loja, em `clone_links`, até a análise (no máximo 15 min). Autor e texto não são gravados nem logados.
+- `CloneCollector` segue o link curto (só hosts da Shopee, https), descobre o produto, descarta os repetidos no grupo
+  (12 h), os que passam do máximo por hora e os fora do horário, e cria publicações com `product_key`, sem `offer_id`.
+- **No envio** o produto é buscado de novo na loja e a foto é baixada só em memória (`CloneProducts`): nada vai para o
+  cadastro nem para o disco. Parada mais de 3 h na fila, a publicação é cancelada. Limites por número, pausa por
+  restrição, tentativas e histórico são os das campanhas.
+- Fora do escopo: Mercado Livre (falta gerar o link da empresa pelo servidor) e Amazon.
+
 ## Crescimento dos grupos (V25, 29/12/2026, pedido do cliente)
 - **Relatórios → Grupos**: participantes por dia, variação diária e comparação entre os grupos **ativos**; geral ou por grupo.
 - `group_member_days` guarda a última contagem de cada dia. Um gatilho em `whatsapp_groups` registra toda leitura

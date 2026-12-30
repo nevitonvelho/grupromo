@@ -22,6 +22,7 @@ export const SCHEDULE_TYPE: Record<ScheduleType, string> = {
   NOW: 'Agora',
   ONCE: 'Uma vez',
   RECURRING: 'Recorrente',
+  CLONE: 'Clonagem',
 };
 
 const rounds = (c: CampaignDetail['summary']) =>
@@ -29,6 +30,7 @@ const rounds = (c: CampaignDetail['summary']) =>
 
 export function scheduleSummary(c: CampaignDetail['summary']): string {
   const fmt = (v: string) => dayjs(v).format('DD/MM/YYYY HH:mm');
+  if (c.scheduleType === 'CLONE') return `Acompanha ${c.sourcesCount ?? 0} grupo(s), até ${c.offersPerRun ?? 0} oferta(s) por hora`;
   if (c.status === 'DRAFT' && c.scheduleType === 'NOW') return 'Assim que for publicada';
   if (c.scheduleType === 'NOW') return `Publicação imediata (${fmt(c.startAt)})`;
   if (c.scheduleType === 'ONCE') return `Uma vez, em ${fmt(c.startAt)}`;

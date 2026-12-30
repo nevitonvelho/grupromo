@@ -216,7 +216,7 @@ public class StoreIntegrationService {
         }).orElse(null);
     }
 
-    boolean isConnected(UUID tenantId, Marketplace store) {
+    public boolean isConnected(UUID tenantId, Marketplace store) {
         return repository.findByTenantIdAndMarketplace(tenantId, store).isPresent();
     }
 
@@ -334,7 +334,7 @@ public class StoreIntegrationService {
     }
 
     /** 401 fica reservado à sessão do painel; credencial recusada pela loja sai como 422. */
-    private static BusinessException translate(StoreException ex) {
+    static BusinessException translate(StoreException ex) {
         return switch (ex.reason()) {
             case CREDENTIALS -> invalid("store-credentials", ex.getMessage());
             case THROTTLED -> new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "store-throttled", ex.getMessage());

@@ -35,6 +35,10 @@ public class WhatsAppInstance {
     @Column(nullable = false, length = 20)
     private InstanceStatus status = InstanceStatus.PENDING;
 
+    /** A Evolution envia as mensagens deste número (acompanha grupos de uma clonagem). */
+    @Column(name = "listens_messages", nullable = false)
+    private boolean listensMessages;
+
     @Column(name = "status_reason", length = 160)
     private String statusReason;
 
@@ -153,6 +157,12 @@ public class WhatsAppInstance {
 
     public String getWebhookSecretHash() {
         return webhookSecretHash;
+    }
+
+    /** Webhook refeito: segredo novo e, com ele, os eventos escolhidos. */
+    void webhookConfigured(String secretHash, boolean listensMessages) {
+        this.webhookSecretHash = secretHash;
+        this.listensMessages = listensMessages;
     }
 
     void setWebhookSecretHash(String webhookSecretHash) {

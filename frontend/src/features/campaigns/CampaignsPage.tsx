@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Empty, Flex, Input, Result, Segmented, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { ClockCircleOutlined, NotificationOutlined, PlusOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, CopyOutlined, NotificationOutlined, PlusOutlined } from '@ant-design/icons';
 import { PageHeader } from '@/shared/components/PageHeader';
 import { errorMessage, problemOf } from '@/shared/api/http';
 import { useCampaigns, type CampaignStatus, type CampaignSummary } from './api/campaignsApi';
@@ -38,7 +38,7 @@ export function CampaignsPage() {
         <div>
           <Typography.Link strong onClick={() => manager.openDetail(c.id)}>{c.name}</Typography.Link>
           <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-            {c.offersCount} oferta(s) · {c.targets.filter((t) => t.active).length} grupo(s) · {c.instancesCount} número(s)
+            {c.scheduleType === 'CLONE' ? 'Clonagem' : `${c.offersCount} oferta(s)`} · {c.targets.filter((t) => t.active).length} grupo(s) · {c.instancesCount} número(s)
           </Typography.Text>
           {(c.status !== 'DRAFT' || c.targets.length > 0) && <TargetNames targets={c.targets} />}
         </div>
@@ -84,7 +84,10 @@ export function CampaignsPage() {
   return (
     <>
       <PageHeader title="Campanhas" subtitle="Publique ofertas nos seus grupos, agora ou de forma agendada."
-        actions={<Button type="primary" icon={<PlusOutlined />} onClick={manager.create}>Nova campanha</Button>} />
+        actions={<Space wrap>
+          <Button icon={<CopyOutlined />} onClick={manager.createClone}>Clonar grupos</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={manager.create}>Nova campanha</Button>
+        </Space>} />
       <Flex justify="space-between" wrap gap={12} style={{ marginBottom: 16 }}>
         <Input.Search placeholder="Buscar por nome" allowClear value={searchInput} style={{ maxWidth: 320 }}
           onChange={(e) => setSearchInput(e.target.value)} />

@@ -4,12 +4,15 @@ import { errorMessage } from '@/shared/api/http';
 import { campaignsApi, type CampaignDetail } from '../api/campaignsApi';
 import { CampaignDetailDrawer } from './CampaignDetailDrawer';
 import { CampaignWizard } from './CampaignWizard';
+import { CloneForm } from './CloneForm';
 
 /** Estado compartilhado pelas telas: detalhe aberto e assistente de criação/edição. */
 export function useCampaignManager() {
   const { message } = App.useApp();
   const [detailId, setDetailId] = useState<string>();
-  const [wizard, setWizard] = useState<{ key: number; campaign?: CampaignDetail } | null>(null);
+  const [wizard, setWizard] = useState<{ key: number; campaign?: CampaignDetail; clone?: boolean } | null>(null);
+
+  const Form = wizard?.clone || wizard?.campaign?.summary.scheduleType === 'CLONE' ? CloneForm : CampaignWizard;
 
   const element = (
     <>
@@ -18,7 +21,7 @@ export function useCampaignManager() {
           onEdit={(campaign) => setWizard({ key: Date.now(), campaign })} />
       )}
       {wizard && (
-        <CampaignWizard key={wizard.key} campaign={wizard.campaign} onClose={(saved) => {
+        <Form key={wizard.key} campaign={wizard.campaign} onClose={(saved) => {
           setWizard(null);
           if (saved) setDetailId(saved.summary.id);
         }} />
@@ -36,5 +39,6 @@ export function useCampaignManager() {
         (e: unknown) => void message.error(errorMessage(e)));
     },
     create: () => setWizard({ key: Date.now() }),
+    createClone: () => setWizard({ key: Date.now(), clone: true }),
   };
 }

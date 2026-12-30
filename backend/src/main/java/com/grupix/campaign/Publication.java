@@ -40,6 +40,10 @@ public class Publication implements Persistable<UUID> {
     @Column(name = "offer_id")
     private UUID offerId;
 
+    /** Produto clonado, buscado na loja na hora do envio (sem oferta no cadastro). */
+    @Column(name = "product_key", length = 80, updatable = false)
+    private String productKey;
+
     @Column(name = "group_id")
     private UUID groupId;
 
@@ -106,6 +110,13 @@ public class Publication implements Persistable<UUID> {
         this.groupId = groupId;
         this.groupName = groupName;
         this.dueAt = dueAt;
+    }
+
+    public static Publication ofProduct(Campaign campaign, int runNumber, int seq, String productKey, String title,
+                                        UUID groupId, String groupName, Instant dueAt) {
+        Publication p = new Publication(campaign, runNumber, seq, null, title, groupId, groupName, dueAt);
+        p.productKey = productKey;
+        return p;
     }
 
     public void markQueued(Instant at) {
@@ -197,6 +208,10 @@ public class Publication implements Persistable<UUID> {
 
     public UUID getOfferId() {
         return offerId;
+    }
+
+    public String getProductKey() {
+        return productKey;
     }
 
     public UUID getGroupId() {

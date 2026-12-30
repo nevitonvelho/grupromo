@@ -3,16 +3,20 @@ package com.grupix.store;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.grupix.offer.Marketplace;
 import com.grupix.shared.crypto.Tokens;
 import com.grupix.store.StoreException.Reason;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +37,8 @@ public class ShopeeAffiliateClient implements StoreClient {
     private static final Logger log = LoggerFactory.getLogger(ShopeeAffiliateClient.class);
     static final String API = "https://open-api.affiliate.shopee.com.br/graphql";
     static final int PAGE_SIZE = 20;
+    private static final int MAX_HOPS = 4;
+    private static final Set<String> LINK_HOSTS = Set.of("shopee.com.br", "s.shopee.com.br", "br.shp.ee", "shp.ee", "shope.ee");
     private static final String FIELDS = "nodes{itemId shopId productName priceMin priceMax priceDiscountRate "
             + "imageUrl productLink offerLink shopName commissionRate} pageInfo{page limit hasNextPage}";
 
@@ -71,6 +77,47 @@ public class ShopeeAffiliateClient implements StoreClient {
         long item = Long.parseLong(parts[2]);
         JsonNode result = call(c, "{productOfferV2(shopId:" + shop + ",itemId:" + item + ",limit:1){" + FIELDS + "}}");
         return products(result).stream().filter(p -> p.key().equals(key)).findFirst();
+    }
+
+    /**
+     * Produto por trás de um link da Shopee (curto ou completo), seguindo só redirecionamentos entre endereços https
+     * da própria loja. Vazio = não leva a um produto.
+     */
+    public Optional<String> resolve(String link) {
+        try {
+            URI uri = URI.create(link);
+            for (int hop = 0; hop < MAX_HOPS && isShopee(uri); hop++) {
+                Optional<String> key = ProductLinks.key(Marketplace.SHOPEE, uri.toString());
+                if (key.isPresent()) {
+                    return key;
+                }
+                URI current = uri;
+                String next = http.get().uri(current).header("User-Agent", "Mozilla/5.0")
+                        .exchange((request, response) -> {
+                            int status = response.getStatusCode().value();
+                            if (status == 429 || status >= 500) {
+                                throw unavailable();
+                            }
+                            return status >= 300 && status < 400 ? response.getHeaders().getFirst("Location") : null;
+                        });
+                if (next == null) {
+                    return Optional.empty();
+                }
+                uri = current.resolve(next);
+            }
+            return Optional.empty();
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        } catch (RestClientException ex) {
+            log.warn("Shopee (link): {}", ex.getClass().getSimpleName());
+            throw unavailable();
+        }
+    }
+
+    private static boolean isShopee(URI uri) {
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        return "https".equalsIgnoreCase(uri.getScheme()) && uri.getPort() == -1 && uri.getUserInfo() == null
+                && LINK_HOSTS.contains(host);
     }
 
     private JsonNode call(StoreCredentials c, String query) {

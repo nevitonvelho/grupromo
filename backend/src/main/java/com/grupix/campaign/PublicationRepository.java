@@ -89,6 +89,29 @@ public interface PublicationRepository extends JpaRepository<Publication, UUID>,
                and p.status = com.grupix.campaign.PublicationStatus.SENT and p.sentAt > :since""")
     boolean wasSentSince(@Param("groupId") UUID groupId, @Param("offerId") UUID offerId, @Param("since") Instant since);
 
+    /** Produto clonado que já saiu ou está para sair no grupo. */
+    @Query("""
+            select count(p) > 0 from Publication p
+             where p.groupId = :groupId and p.productKey = :key and p.createdAt > :since
+               and p.status <> com.grupix.campaign.PublicationStatus.CANCELLED""")
+    boolean hasProductSince(@Param("groupId") UUID groupId, @Param("key") String key, @Param("since") Instant since);
+
+    /** Execuções (na clonagem, produtos) criadas desde {@code since}. */
+    @Query("""
+            select count(distinct p.runNumber) from Publication p
+             where p.campaignId = :campaignId and p.createdAt > :since
+               and p.status <> com.grupix.campaign.PublicationStatus.CANCELLED""")
+    long countRunsSince(@Param("campaignId") UUID campaignId, @Param("since") Instant since);
+
+    /** Cancela as pendentes dos grupos que saíram de uma clonagem. */
+    @Modifying
+    @Query("""
+            update Publication p set p.status = com.grupix.campaign.PublicationStatus.CANCELLED, p.errorMessage = :reason
+             where p.campaignId = :campaignId and p.status = com.grupix.campaign.PublicationStatus.PENDING
+               and p.groupId not in :groupIds""")
+    int cancelPendingOutsideGroups(@Param("campaignId") UUID campaignId, @Param("groupIds") Collection<UUID> groupIds,
+                                   @Param("reason") String reason);
+
     /** O que já saiu nos grupos desde {@code since}, por qualquer campanha: [groupId, offerId]. */
     @Query("""
             select distinct p.groupId, p.offerId from Publication p

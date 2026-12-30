@@ -65,6 +65,30 @@ class ShopeeAffiliateClientTest {
     }
 
     @Test
+    void resolvesShortLinksOnlyInsideTheStore() {
+        String link = "https://s.shopee.com.br/abc";
+        redirect(link, "https://shopee.com.br/opaanlp/123/456?x=1");
+        assertThat(client.resolve(link)).contains("SHOPEE:123:456"); // sem abrir a página do produto
+        server.verify();
+        for (String target : new String[] {"https://shopee.com.br.evil.test/opaanlp/1/2", "http://169.254.169.254/", "/m/cupons"}) {
+            setUp();
+            redirect(link, target);
+            if (target.startsWith("/")) {
+                server.expect(requestTo("https://s.shopee.com.br/m/cupons")).andRespond(withSuccess());
+            }
+            assertThat(client.resolve(link)).isEmpty();
+            server.verify();
+        }
+        assertThat(ProductLinkFinder.find("Olha (https://s.shopee.com.br/abc). *https://shopee.com.br/x-i.1.2* https://evil.test/s.shopee.com.br/z"))
+                .containsExactly("https://s.shopee.com.br/abc", "https://shopee.com.br/x-i.1.2");
+    }
+
+    private void redirect(String from, String to) {
+        server.expect(requestTo(from)).andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+                .withStatus(org.springframework.http.HttpStatus.MOVED_PERMANENTLY).location(java.net.URI.create(to)));
+    }
+
+    @Test
     void errorsComeWithHttp200() {
         assertError(10020, Reason.CREDENTIALS);
         assertError(10035, Reason.CREDENTIALS);

@@ -78,6 +78,8 @@ class CampaignIntegrationTest {
     @Autowired CampaignPlanner planner;
     @Autowired com.grupix.campaign.worker.AdminPromoter promoter;
     @Autowired com.grupix.campaign.worker.CampaignGroupKeeper keeper;
+    @Autowired com.grupix.campaign.worker.CloneCollector collector;
+    @Autowired com.grupix.campaign.worker.CloneListeners listeners;
     @Autowired PublicationEnqueuer enqueuer;
     @Autowired PublicationProcessor processor;
     @Autowired PublicationReaper reaper;
@@ -1011,6 +1013,101 @@ class CampaignIntegrationTest {
         JsonNode detail = read(mvc.perform(auth(get("/api/v1/campaigns/" + id))).andExpect(status().isOk()));
         assertThat(detail.get("offers")).hasSize(2);
         assertThat(round(id)).containsExactly("Oferta 5");
+    }
+
+    @Test
+    void cloneRepublishesProductsFromWatchedGroupsWithTheCompanyLinkAndStoresNothing() throws Exception {
+        Map<String, Object> b = body(List.of(), List.of(groupIds.get("Grupo Um")), List.of(instanceA));
+        b.put("scheduleType", "CLONE");
+        b.put("offersPerRun", 2);
+        b.put("sourceGroupIds", List.of(groupIds.get("Grupo Um")));
+        expectError(b, "source-is-target");
+        b.put("sourceGroupIds", List.of());
+        expectError(b, "sources-required");
+        b.put("sourceGroupIds", List.of(groupIds.get("Grupo Dois")));
+        expectError(b, "store-not-connected");
+        doNothing().when(shopee).verify(any());
+        mvc.perform(auth(put("/api/v1/integrations/SHOPEE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credentialId\":\"12345678\",\"secret\":\"s\"}")).andExpect(status().isOk());
+        JsonNode created = createCampaign(b, 201);
+        String id = created.at("/summary/id").asText();
+        assertThat(created.at("/sources/0/name").asText()).isEqualTo("Grupo Dois");
+        assertThat(created.at("/summary/editable").asBoolean()).isTrue();
+        assertThat(created.at("/summary/acceptsOffers").asBoolean()).isFalse();
+        planner.tick(Instant.now());
+        assertThat(publications("campaignId=" + id).get("total").asInt()).isZero();
+
+        // Só o número que acompanha o grupo passa a receber mensagens, com segredo novo.
+        listeners.tick();
+        listeners.tick();
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<Map<String, String>> headers = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(evolution, times(1)).setWebhook(eq(evolutionName(instanceA)), anyString(), headers.capture(), eq(true));
+        verify(evolution, never()).setWebhook(eq(evolutionName(instanceB)), anyString(), any(), eq(true));
+        String secret = headers.getValue().values().iterator().next();
+
+        long offersBefore = jdbc.queryForObject("select count(*) from offers", Long.class);
+        when(shopee.resolve("https://s.shopee.com.br/deles")).thenReturn(Optional.of("SHOPEE:9:7"));
+        when(shopee.find(any(), eq("SHOPEE:9:7"))).thenReturn(Optional.of(shopeeProduct(7, "79.90")),
+                Optional.of(shopeeProduct(7, "69.90")));
+        String text = "Corre! R$ 10 https://s.shopee.com.br/deles\nEntre: https://chat.whatsapp.com/abc";
+        assertThat(message(secret, "9@g.us", false, text)).isEqualTo("ignored");   // grupo não acompanhado
+        assertThat(message(secret, "5511@s.whatsapp.net", false, text)).isEqualTo("ignored"); // conversa particular
+        assertThat(message(secret, "2@g.us", true, text)).isEqualTo("ignored");    // enviada pelo próprio número
+        assertThat(message(secret, "2@g.us", false, "bom dia")).isEqualTo("ignored");
+        assertThat(message(secret, "2@g.us", false, text)).isEqualTo("processed");
+        assertThat(jdbc.queryForList("select link from clone_links where campaign_id = ?::uuid", String.class, id))
+                .containsExactly("https://s.shopee.com.br/deles");
+
+        collector.tick(Instant.now());
+        assertThat(jdbc.queryForObject("select count(*) from clone_links where campaign_id = ?::uuid", Long.class, id)).isZero();
+        sendAll(id);
+        // Preço e link do momento do envio, não os do concorrente nem os da análise.
+        verify(evolution, times(1)).sendText(eq(evolutionName(instanceA)), eq("1@g.us"), org.mockito.ArgumentMatchers.argThat(
+                t -> t.contains("*R$ 69,90*") && t.contains("https://s.shopee.com.br/x7") && !t.contains("deles")));
+        assertThat(jdbc.queryForObject("select count(*) from offers", Long.class)).isEqualTo(offersBefore);
+        assertThat(read(mvc.perform(auth(get("/api/v1/campaigns/" + id)))).at("/summary/status").asText()).isEqualTo("ACTIVE");
+
+        // O mesmo produto não se repete; o que acabou não é enviado; o limite por hora vale.
+        message(secret, "2@g.us", false, text + " de novo");
+        collector.tick(Instant.now());
+        assertThat(publications("campaignId=" + id).get("total").asInt()).isEqualTo(1);
+        when(shopee.resolve("https://s.shopee.com.br/b")).thenReturn(Optional.of("SHOPEE:9:8"));
+        when(shopee.find(any(), eq("SHOPEE:9:8"))).thenReturn(Optional.of(shopeeProduct(8, "5.00")), Optional.empty());
+        message(secret, "2@g.us", false, "https://s.shopee.com.br/b");
+        collector.tick(Instant.now());
+        clearThrottle();
+        sendAll(id);
+        assertThat(find(publications("campaignId=" + id), "CANCELLED").get("errorMessage").asText()).contains("não está mais à venda");
+        for (String[] x : new String[][] {{"c", "9"}, {"d", "10"}}) {
+            when(shopee.resolve("https://s.shopee.com.br/" + x[0])).thenReturn(Optional.of("SHOPEE:9:" + x[1]));
+            when(shopee.find(any(), eq("SHOPEE:9:" + x[1]))).thenReturn(Optional.of(shopeeProduct(Integer.parseInt(x[1]), "5.00")));
+            message(secret, "2@g.us", false, "https://s.shopee.com.br/" + x[0]);
+            collector.tick(Instant.now());
+        }
+        assertThat(publications("campaignId=" + id).get("total").asInt()).isEqualTo(3); // 2 por hora, sem contar a cancelada
+
+        // Editar mantém a fila; parada na fila por horas, não sai; pausada, deixa de acompanhar.
+        mvc.perform(auth(put("/api/v1/campaigns/" + id)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(b))).andExpect(status().isOk());
+        assertThat(statuses(publications("campaignId=" + id))).contains("PENDING");
+        jdbc.update("update publications set created_at = now() - interval '4 hours' where status = 'PENDING' and campaign_id = ?::uuid", id);
+        clearThrottle();
+        sendAll(id);
+        assertThat(statuses(publications("campaignId=" + id))).containsExactlyInAnyOrder("SENT", "CANCELLED", "CANCELLED");
+        mvc.perform(auth(post("/api/v1/campaigns/" + id + "/pause"))).andExpect(status().isOk());
+        listeners.tick();
+        verify(evolution, times(1)).setWebhook(eq(evolutionName(instanceA)), anyString(), any(), eq(false));
+    }
+
+    private String message(String secret, String jid, boolean fromMe, String text) throws Exception {
+        Map<String, Object> event = Map.of("event", "messages.upsert", "instance", evolutionName(instanceA), "data", Map.of(
+                "key", Map.of("remoteJid", jid, "fromMe", fromMe, "id", UUID.randomUUID().toString()),
+                "messageTimestamp", Instant.now().getEpochSecond(), "message", Map.of("imageMessage", Map.of("caption", text))));
+        return read(mvc.perform(post("/webhooks/evolution/" + instanceA)
+                .header(com.grupix.whatsapp.WhatsAppInstanceService.WEBHOOK_SECRET_HEADER, secret)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(event))).andExpect(status().isOk()))
+                .get("result").asText();
     }
 
     /** Conferida há 1 h: precisa de nova consulta antes do envio, mas o preço ainda é recente. */

@@ -3,7 +3,8 @@ import { http } from '@/shared/api/http';
 import type { InstanceStatus } from '@/features/whatsapp/api/whatsappApi';
 
 export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
-export type ScheduleType = 'NOW' | 'ONCE' | 'RECURRING';
+/** CLONE: sem horário, publica o que aparece nos grupos acompanhados. */
+export type ScheduleType = 'NOW' | 'ONCE' | 'RECURRING' | 'CLONE';
 export type PublicationStatus = 'PENDING' | 'PROCESSING' | 'SENT' | 'FAILED' | 'CANCELLED';
 export type CampaignView = 'ALL' | 'SCHEDULED';
 
@@ -41,8 +42,10 @@ export interface CampaignSummary {
   createdAt: string;
   /** Grupos que recebem a campanha, sem repetição (diretos e vindos dos links). */
   targets: CampaignTarget[];
-  /** Total de ofertas por rodada, incluindo as fixadas (só recorrentes). */
+  /** Recorrentes: ofertas por rodada, incluindo as fixadas. Clonagem: máximo por hora. */
   offersPerRun?: number;
+  /** Grupos acompanhados (clonagem). */
+  sourcesCount?: number;
   pinnedCount: number;
   /** Fixadas por rodada (em rodízio) e a cada quantas rodadas aparecem. */
   pinnedPerRun: number;
@@ -94,6 +97,8 @@ export interface CampaignDetail {
   groups: NamedRef[];
   links: NamedRef[];
   instances: InstanceRef[];
+  /** Grupos acompanhados (clonagem). */
+  sources?: NamedRef[];
   /** Ofertas da rodada atual ou da próxima, na ordem de envio. */
   upcomingOfferIds: string[];
 }
@@ -110,6 +115,7 @@ export interface CampaignInput {
   offerIds: string[];
   groupIds: string[];
   linkIds: string[];
+  sourceGroupIds?: string[];
   instanceIds: string[];
   templateId?: string;
   messageBody: string;

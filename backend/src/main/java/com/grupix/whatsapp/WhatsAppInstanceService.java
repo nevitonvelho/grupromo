@@ -190,6 +190,20 @@ public class WhatsAppInstanceService {
                 Map.of("name", instance.getDisplayName()));
     }
 
+    /** Liga ou desliga o recebimento das mensagens deste número. O segredo não é guardado, então é trocado junto. */
+    @Transactional
+    public void listenMessages(UUID id, boolean listen) {
+        repository.findByIdForUpdate(id).ifPresent(instance -> {
+            String secret = Tokens.random();
+            guard(() -> {
+                evolution.setWebhook(instance.getEvolutionName(), evolution.webhookUrl(id.toString()),
+                        Map.of(WEBHOOK_SECRET_HEADER, secret), listen);
+                return null;
+            });
+            instance.webhookConfigured(Tokens.sha256Hex(secret), listen);
+        });
+    }
+
     private void provisionInEvolution(WhatsAppInstance instance, String secret) {
         guard(() -> {
             evolution.createInstance(instance.getEvolutionName());

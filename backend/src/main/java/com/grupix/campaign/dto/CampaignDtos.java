@@ -37,6 +37,8 @@ public final class CampaignDtos {
             LocalTime windowEnd,
             @NotNull(message = "Informe o intervalo entre mensagens")
             @Max(value = 3600, message = "Use no máximo 1 hora entre mensagens") Integer intervalSeconds,
+            /* Só clonagem: grupos acompanhados. Nela, offersPerRun é o máximo de produtos por hora. */
+            @Size(max = 50, message = "Acompanhe no máximo 50 grupos") List<UUID> sourceGroupIds,
             /* Total de ofertas por rodada (padrão: 10) e as fixadas, que repetem em rodízio; só nas recorrentes. */
             @Min(value = 1, message = "Publique ao menos 1 oferta por rodada")
             @Max(value = 100, message = "Use no máximo 100 ofertas por rodada") Integer offersPerRun,
@@ -55,6 +57,7 @@ public final class CampaignDtos {
             offerIds = offerIds == null ? List.of() : offerIds;
             groupIds = groupIds == null ? List.of() : groupIds;
             linkIds = linkIds == null ? List.of() : linkIds;
+            sourceGroupIds = sourceGroupIds == null ? List.of() : sourceGroupIds;
             offersPerRun = offersPerRun == null ? 10 : offersPerRun;
             pinnedPerRun = pinnedPerRun == null ? 2 : pinnedPerRun;
             pinnedEveryRuns = pinnedEveryRuns == null ? 1 : pinnedEveryRuns;
@@ -76,7 +79,7 @@ public final class CampaignDtos {
                                   Instant lastRunAt, int runCount, int offersCount, int groupsCount, int linksCount, int instancesCount,
                                   Stats stats, boolean editable, boolean acceptsOffers, Instant createdAt,
                                   List<TargetRef> targets, Integer offersPerRun, int pinnedCount, int pinnedPerRun,
-                                  int pinnedEveryRuns, boolean mixOffers) {
+                                  int pinnedEveryRuns, boolean mixOffers, int sourcesCount) {
     }
 
     /** Grupo que recebe a campanha, sem repetição: escolhido diretamente e/ou vindo dos links ({@code links}). */
@@ -100,6 +103,7 @@ public final class CampaignDtos {
 
     public record CampaignDetail(CampaignSummary summary, UUID templateId, String messageBody, List<OfferRef> offers,
                                  List<NamedRef> groups, List<NamedRef> links, List<InstanceRef> instances,
+                                 /* grupos acompanhados (clonagem) */ List<NamedRef> sources,
                                  /* ofertas da rodada atual ou da próxima, na ordem de envio */ List<UUID> upcomingOfferIds) {
     }
 

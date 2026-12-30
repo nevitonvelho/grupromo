@@ -69,6 +69,6 @@ public class InstanceStatusUpdater {
     }
 
     void replaceWebhookSecret(WhatsAppInstance instance, String secretHash) {
-        instance.setWebhookSecretHash(secretHash);
+        instance.webhookConfigured(secretHash, false);
     }
 }

@@ -80,7 +80,7 @@ public class Campaign implements Persistable<UUID> {
     @Column(name = "interval_seconds", nullable = false)
     private int intervalSeconds;
 
-    /** Total de ofertas em cada rodada, incluindo as fixadas (só recorrentes). */
+    /** Recorrentes: total de ofertas em cada rodada, incluindo as fixadas. Clonagem: máximo de produtos por hora. */
     @Column(name = "offers_per_run")
     private Integer offersPerRun;
 
@@ -144,6 +144,12 @@ public class Campaign implements Persistable<UUID> {
     @Column(name = "instance_id")
     private Set<UUID> instanceIds = new LinkedHashSet<>();
 
+    /** Grupos acompanhados (só clonagem). */
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "campaign_sources", joinColumns = @JoinColumn(name = "campaign_id"))
+    @Column(name = "group_id")
+    private Set<UUID> sourceGroupIds = new LinkedHashSet<>();
+
     @Transient
     private boolean isNew = true;
 
@@ -180,6 +186,14 @@ public class Campaign implements Persistable<UUID> {
         this.windowEnd = windowEnd;
         this.intervalSeconds = intervalSeconds;
         this.nextRunAt = startAt;
+    }
+
+    /** Clonagem: grupos acompanhados e máximo de produtos por hora. Não tem próxima execução. */
+    public void configureClone(Set<UUID> sources, int maxPerHour) {
+        this.sourceGroupIds.clear();
+        this.sourceGroupIds.addAll(sources);
+        this.offersPerRun = maxPerHour;
+        this.nextRunAt = null;
     }
 
     public void setMixOffers(boolean mixOffers) {
@@ -416,6 +430,10 @@ public class Campaign implements Persistable<UUID> {
 
     public Set<UUID> getGroupIds() {
         return groupIds;
+    }
+
+    public Set<UUID> getSourceGroupIds() {
+        return sourceGroupIds;
     }
 
     public Set<UUID> getLinkIds() {

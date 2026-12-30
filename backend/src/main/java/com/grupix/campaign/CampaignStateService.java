@@ -58,7 +58,7 @@ public class CampaignStateService {
     @Transactional
     public void completeIfFinished(UUID campaignId) {
         campaigns.findByIdForUpdate(campaignId).ifPresent(c -> {
-            if (c.getStatus() == CampaignStatus.ACTIVE && c.getNextRunAt() == null
+            if (c.getStatus() == CampaignStatus.ACTIVE && c.getScheduleType() != ScheduleType.CLONE && c.getNextRunAt() == null
                     && !publications.hasOpenPublications(c.getId())) {
                 c.complete();
                 audit.record(c.getTenantId(), null, "CAMPAIGN_COMPLETED", "campaign", c.getId(), null);

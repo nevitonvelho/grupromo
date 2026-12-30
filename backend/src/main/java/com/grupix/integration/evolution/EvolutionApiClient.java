@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -107,13 +108,19 @@ public class EvolutionApiClient {
 
     /** Configura o webhook da instância com um header de autenticação próprio. */
     public void setWebhook(String instanceName, String url, Map<String, String> headers) {
+        setWebhook(instanceName, url, headers, false);
+    }
+
+    /** {@code messages}: envia também as mensagens recebidas (só para números que acompanham grupos). */
+    public void setWebhook(String instanceName, String url, Map<String, String> headers, boolean messages) {
         Map<String, Object> webhook = new LinkedHashMap<>();
         webhook.put("enabled", true);
         webhook.put("url", url);
         webhook.put("headers", headers);
         webhook.put("byEvents", false);
         webhook.put("base64", false);
-        webhook.put("events", WEBHOOK_EVENTS);
+        webhook.put("events", messages
+                ? Stream.concat(WEBHOOK_EVENTS.stream(), Stream.of("MESSAGES_UPSERT")).toList() : WEBHOOK_EVENTS);
         call("setWebhook", () -> restClient.post().uri("/webhook/set/{name}", instanceName)
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("webhook", webhook))
                 .retrieve().toBodilessEntity());

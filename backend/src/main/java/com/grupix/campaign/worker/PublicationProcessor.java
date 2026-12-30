@@ -28,6 +28,9 @@ import com.grupix.media.MediaService.StoredMedia;
 import com.grupix.offer.Offer;
 import com.grupix.offer.OfferRepository;
 import com.grupix.offer.OfferStatus;
+import com.grupix.shared.error.BusinessException;
+import com.grupix.store.CloneProducts;
+import com.grupix.store.CloneProducts.CloneProduct;
 import com.grupix.store.OfferStoreChecker;
 import com.grupix.template.MessageRenderer;
 import com.grupix.template.TemplateService;
@@ -42,7 +45,6 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -74,6 +76,8 @@ public class PublicationProcessor {
     private static final Logger log = LoggerFactory.getLogger(PublicationProcessor.class);
 
     private static final Duration PROMOTION_WAIT = Duration.ofSeconds(30);
+    /** Oferta clonada parada na fila (limites dos números) além disto perdeu o momento. */
+    private static final Duration CLONE_TTL = Duration.ofHours(3);
 
     private final PublicationRepository publications;
     private final PublicationAttemptRepository attempts;
@@ -88,6 +92,7 @@ public class PublicationProcessor {
     private final TenantRepository tenants;
     private final EvolutionApiClient evolution;
     private final OfferStoreChecker storeChecker;
+    private final CloneProducts cloneProducts;
     private final SendThrottle throttle;
     private final PublishingProperties props;
     private final TransactionTemplate tx;
@@ -97,6 +102,7 @@ public class PublicationProcessor {
                                 WhatsAppGroupRepository groups, GroupSenderRepository senders,
                                 WhatsAppInstanceRepository instances, MediaService media, ImageProcessor images,
                                 TenantRepository tenants, EvolutionApiClient evolution, OfferStoreChecker storeChecker,
+                                CloneProducts cloneProducts,
                                 SendThrottle throttle, PublishingProperties props,
                                 PlatformTransactionManager transactionManager) {
         this.publications = publications;
@@ -112,6 +118,7 @@ public class PublicationProcessor {
         this.tenants = tenants;
         this.evolution = evolution;
         this.storeChecker = storeChecker;
+        this.cloneProducts = cloneProducts;
         this.throttle = throttle;
         this.props = props;
         this.tx = new TransactionTemplate(transactionManager);
@@ -132,13 +139,13 @@ public class PublicationProcessor {
         SendJob job;
         try {
             // Fora de transação: a loja pode demorar a responder.
-            Optional<String> hold = checkStore(publicationId, now);
+            StoreCheck check = checkStore(publicationId, now);
             job = tx.execute(s -> {
-                if (hold.isPresent()) {
-                    retryOrFail(publications.findById(publicationId).orElseThrow(), null, hold.get(), now);
+                if (check.hold() != null) {
+                    retryOrFail(publications.findById(publicationId).orElseThrow(), null, check.hold(), now);
                     return null;
                 }
-                return prepare(publicationId, now);
+                return prepare(publicationId, now, check.product());
             });
         } catch (RuntimeException ex) {
             log.error("Falha ao preparar a publicação {}", publicationId, ex);
@@ -176,13 +183,28 @@ public class PublicationProcessor {
         finish(publicationId);
     }
 
-    /** Preço e disponibilidade do momento; vazio = pode seguir (a oferta já ficou atualizada ou desativada). */
-    private Optional<String> checkStore(UUID publicationId, Instant now) {
+    /** {@code hold}: motivo para esperar. {@code product}: produto clonado, só em memória (nulo se acabou). */
+    private record StoreCheck(String hold, CloneProduct product) {
+    }
+
+    /** Preço e disponibilidade do momento (a oferta do cadastro já fica atualizada ou desativada). */
+    private StoreCheck checkStore(UUID publicationId, Instant now) {
         Publication p = publications.findById(publicationId).orElseThrow();
-        if (p.getOfferId() == null || !campaigns.findById(p.getCampaignId()).orElseThrow().window(props.zone()).isOpen(now)) {
-            return Optional.empty();
+        boolean clone = p.getProductKey() != null;
+        if ((p.getOfferId() == null && !clone) || !campaigns.findById(p.getCampaignId()).orElseThrow().window(props.zone()).isOpen(now)) {
+            return new StoreCheck(null, null);
         }
-        return offers.findById(p.getOfferId()).flatMap(storeChecker::beforeSending);
+        if (!clone) {
+            return new StoreCheck(offers.findById(p.getOfferId()).flatMap(storeChecker::beforeSending).orElse(null), null);
+        }
+        if (isStale(p, now)) {
+            return new StoreCheck(null, null);
+        }
+        try {
+            return new StoreCheck(null, cloneProducts.load(p.getTenantId(), p.getProductKey()).orElse(null));
+        } catch (BusinessException ex) {
+            return new StoreCheck("Não foi possível buscar o produto na loja. " + ex.getMessage(), null);
+        }
     }
 
     /** Aplica o formato escolhido pela empresa; se não der, envia a imagem original. */
@@ -195,15 +217,27 @@ public class PublicationProcessor {
         }
     }
 
-    private SendJob prepare(UUID publicationId, Instant now) {
+    private static boolean isStale(Publication p, Instant now) {
+        return p.getProductKey() != null && p.getCreatedAt().isBefore(now.minus(CLONE_TTL));
+    }
+
+    private SendJob prepare(UUID publicationId, Instant now, CloneProduct product) {
         Publication p = publications.findById(publicationId).orElseThrow();
         Campaign c = campaigns.findById(p.getCampaignId()).orElseThrow();
+        boolean clone = p.getProductKey() != null;
+        if (isStale(p, now)) {
+            return cancel(p, "Esperou mais de " + CLONE_TTL.toHours() + " h na fila; a oferta clonada pode ter mudado.");
+        }
         SendWindow window = c.window(props.zone());
         if (!window.isOpen(now)) {
             p.postpone(window.nextOpening(now));
             return null;
         }
-        Offer offer = p.getOfferId() == null ? null : offers.findById(p.getOfferId()).orElse(null);
+        Offer offer = clone ? product == null ? null : product.offer()
+                : p.getOfferId() == null ? null : offers.findById(p.getOfferId()).orElse(null);
+        if (offer == null && clone) {
+            return cancel(p, "O produto não está mais à venda na loja.");
+        }
         if (offer == null) {
             return cancel(p, "A oferta foi excluída.");
         }
@@ -219,7 +253,7 @@ public class PublicationProcessor {
             return cancel(p, "O grupo foi desativado para publicações.");
         }
         // Fixadas repetem em toda rodada por escolha do cliente.
-        if (!c.getPinnedOfferIds().contains(offer.getId())
+        if (!clone && !c.getPinnedOfferIds().contains(offer.getId())
                 && publications.wasSentSince(group.getId(), offer.getId(), now.minus(props.repeatGuard()))) {
             return cancel(p, "Esta oferta já foi publicada neste grupo nas últimas " + props.repeatGuard().toHours()
                     + " h. Não repetimos para evitar spam.");
@@ -278,7 +312,9 @@ public class PublicationProcessor {
                 log.warn("Imagem da oferta {} indisponível; publicando só o texto", offer.getId());
             }
         }
-        int limit = image != null ? MessageRenderer.CAPTION_LIMIT : MessageRenderer.TEXT_LIMIT;
+        ProcessedImage photo = clone ? product.image() : image == null ? null
+                : new ProcessedImage(image.content(), image.file().getContentType(), null, 0, 0);
+        int limit = photo != null ? MessageRenderer.CAPTION_LIMIT : MessageRenderer.TEXT_LIMIT;
         if (text.isBlank()) {
             p.markFailed("O texto da mensagem ficou vazio.", true);
             return null;
@@ -310,9 +346,9 @@ public class PublicationProcessor {
             return null;
         }
         return new SendJob(p.getId(), c.getId(), chosen.getId(), chosen.getDisplayName(), chosen.getEvolutionName(),
-                group.getJid(), text, image == null ? null : image.content(),
-                image == null ? null : image.file().getContentType(),
-                image == null ? null : tenants.findById(p.getTenantId()).map(Tenant::getImageFormat).orElse(ImageFormat.ORIGINAL),
+                group.getJid(), text, photo == null ? null : photo.bytes(),
+                photo == null ? null : photo.contentType(),
+                photo == null ? null : tenants.findById(p.getTenantId()).map(Tenant::getImageFormat).orElse(ImageFormat.ORIGINAL),
                 token, c.getIntervalSeconds());
     }
 

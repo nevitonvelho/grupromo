@@ -34,13 +34,16 @@ public class EvolutionWebhookService {
     private final InstanceStatusUpdater statusUpdater;
     private final StringRedisTemplate redis;
     private final GroupSyncService groupSync;
+    private final com.grupix.campaign.CloneIntake cloneIntake;
 
     public EvolutionWebhookService(WhatsAppInstanceRepository repository, InstanceStatusUpdater statusUpdater,
-                                   StringRedisTemplate redis, GroupSyncService groupSync) {
+                                   StringRedisTemplate redis, GroupSyncService groupSync,
+                                   com.grupix.campaign.CloneIntake cloneIntake) {
         this.repository = repository;
         this.statusUpdater = statusUpdater;
         this.redis = redis;
         this.groupSync = groupSync;
+        this.cloneIntake = cloneIntake;
     }
 
     /** Registra o evento como recebido; false se já tiver sido processado antes. */
@@ -51,6 +54,10 @@ public class EvolutionWebhookService {
 
     @Transactional
     public Outcome handle(WhatsAppInstance instanceRef, JsonNode event) {
+        if (normalize(event.path("event").asText("")).equals("messages.upsert")) {
+            // Muito frequentes e sem efeito no número: não bloqueiam a linha.
+            return cloneIntake.receive(instanceRef.getTenantId(), event.path("data")) > 0 ? Outcome.PROCESSED : Outcome.IGNORED;
+        }
         // Bloqueia a linha: se o número estiver sendo excluído, espera e então o encontra ausente.
         WhatsAppInstance instance = repository.findByIdForUpdate(instanceRef.getId()).orElse(null);
         if (instance == null) {

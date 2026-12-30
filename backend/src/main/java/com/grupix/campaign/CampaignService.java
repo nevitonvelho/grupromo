@@ -19,10 +19,12 @@ import com.grupix.group.WhatsAppGroup;
 import com.grupix.group.WhatsAppGroupRepository;
 import com.grupix.grouplink.GroupLink;
 import com.grupix.grouplink.GroupLinkRepository;
+import com.grupix.offer.Marketplace;
 import com.grupix.offer.Offer;
 import com.grupix.offer.OfferRepository;
 import com.grupix.offer.OfferStatus;
 import com.grupix.shared.error.BusinessException;
+import com.grupix.store.StoreIntegrationService;
 import com.grupix.template.MessageRenderer;
 import com.grupix.template.MessageTemplateRepository;
 import com.grupix.template.TemplateService;
@@ -69,12 +71,14 @@ public class CampaignService {
     private final AuditService audit;
     private final PublishingProperties props;
     private final RoundSelector rounds;
+    private final StoreIntegrationService stores;
 
     public CampaignService(CampaignRepository campaigns, PublicationRepository publications, OfferRepository offers,
                            WhatsAppGroupRepository groups, GroupSenderRepository senders,
                            WhatsAppInstanceRepository instances, MessageTemplateRepository templates,
                            GroupLinkRepository links, CampaignStateService state, AuditService audit,
-                           PublishingProperties props, RoundSelector rounds) {
+                           PublishingProperties props, RoundSelector rounds, StoreIntegrationService stores) {
+        this.stores = stores;
         this.rounds = rounds;
         this.links = links;
         this.campaigns = campaigns;
@@ -136,17 +140,20 @@ public class CampaignService {
                         offerById.get(o).getStatus() == OfferStatus.ACTIVE,
                         offerById.get(o).getUnavailableReason(), c.getPinnedOfferIds().contains(o),
                         lastSent.get(o))).toList();
-        List<NamedRef> groupRefs = groups.findAllById(c.getGroupIds()).stream()
-                .map(g -> new NamedRef(g.getId(), g.getName()))
-                .sorted((a, b) -> a.name().compareToIgnoreCase(b.name())).toList();
+        List<NamedRef> groupRefs = groupRefs(c.getGroupIds());
         List<NamedRef> linkRefs = links.findAllByTenantIdAndIdIn(tenantId, c.getLinkIds()).stream()
                 .map(l -> new NamedRef(l.getId(), l.getName())).toList();
         List<InstanceRef> instanceRefs = instances.findAllById(c.getInstanceIds()).stream()
                 .map(i -> new InstanceRef(i.getId(), i.getDisplayName(), i.getPhoneNumber(), i.getStatus())).toList();
         return new CampaignDetail(summary(c, stats(List.of(id)).getOrDefault(id, Stats.EMPTY),
                 targets(tenantId, List.of(c)).get(id)), c.getTemplateId(),
-                c.getMessageBody(), offerRefs, groupRefs, linkRefs, instanceRefs,
+                c.getMessageBody(), offerRefs, groupRefs, linkRefs, instanceRefs, groupRefs(c.getSourceGroupIds()),
                 rounds.upcoming(c, offerById, Instant.now()));
+    }
+
+    private List<NamedRef> groupRefs(Set<UUID> ids) {
+        return groups.findAllById(ids).stream().map(g -> new NamedRef(g.getId(), g.getName()))
+                .sorted((a, b) -> a.name().compareToIgnoreCase(b.name())).toList();
     }
 
     @Transactional
@@ -270,6 +277,9 @@ public class CampaignService {
         if (!c.getLinkIds().isEmpty()) {
             groups.findPublishableInLinks(c.getLinkIds()).forEach(g -> targets.add(g.getId()));
         }
+        if (c.getScheduleType() == ScheduleType.CLONE) {
+            return publications.cancelPendingOutsideGroups(c.getId(), targets, "O grupo foi retirado da clonagem.");
+        }
         return publications.cancelPendingOutside(c.getId(), List.copyOf(c.getOfferIds()), targets,
                 "A oferta ou o grupo foi retirado da campanha.");
     }
@@ -284,7 +294,16 @@ public class CampaignService {
             throw unprocessable("groups-required", "Escolha ao menos um grupo ou link de grupos.");
         }
         Set<UUID> instanceIds = new LinkedHashSet<>(r.instanceIds());
-        if (!draft && offerIds.isEmpty()) {
+        boolean clone = r.scheduleType() == ScheduleType.CLONE;
+        if (c.getScheduleType() != null && c.getStatus() != CampaignStatus.DRAFT
+                && clone != (c.getScheduleType() == ScheduleType.CLONE)) {
+            throw invalidState("Uma campanha publicada não vira clonagem, nem o contrário. Crie outra.");
+        }
+        Set<UUID> sources = clone ? new LinkedHashSet<>(r.sourceGroupIds()) : Set.of();
+        if (clone) {
+            offerIds = List.of();
+            validateSources(tenantId, sources, groupIds, linkIds, draft);
+        } else if (!draft && offerIds.isEmpty()) {
             throw offersRequired();
         }
         if (!draft && instanceIds.isEmpty()) {
@@ -391,7 +410,7 @@ public class CampaignService {
                 && r.scheduleType() == ScheduleType.RECURRING && r.startAt() != null
                 && r.startAt().toEpochMilli() == c.getStartAt().toEpochMilli();
         Instant startAt = switch (r.scheduleType()) {
-            case NOW -> now;
+            case NOW, CLONE -> now;
             case ONCE -> {
                 if (draft) {
                     yield r.startAt() == null ? now : r.startAt();
@@ -447,6 +466,38 @@ public class CampaignService {
         } else {
             c.postponeTo(nextRunAt);
         }
+        if (clone) {
+            c.configureClone(sources, r.offersPerRun());
+        }
+    }
+
+    /** Fontes da clonagem: grupos da empresa em que um número participa e que não recebem as publicações dela. */
+    private void validateSources(UUID tenantId, Set<UUID> sources, Set<UUID> targets, Set<UUID> linkIds, boolean draft) {
+        List<WhatsAppGroup> found = groups.findAllByTenantIdAndIdIn(tenantId, sources);
+        if (found.size() != sources.size()) {
+            throw notFound("Grupo não encontrado.");
+        }
+        if (draft) {
+            return;
+        }
+        if (sources.isEmpty()) {
+            throw unprocessable("sources-required", "Escolha ao menos um grupo para acompanhar.");
+        }
+        List<String> own = found.stream().filter(g -> targets.contains(g.getId())
+                || g.getLinkId() != null && linkIds.contains(g.getLinkId())).map(WhatsAppGroup::getName).toList();
+        if (!own.isEmpty()) {
+            throw unprocessable("source-is-target", "O mesmo grupo não pode ser acompanhado e receber: " + names(own));
+        }
+        Set<UUID> reachable = senders.findAllByTenantIdAndGroupIdIn(tenantId, sources).stream()
+                .filter(s -> s.getStatus() == SenderStatus.ACTIVE).map(GroupSender::getGroupId).collect(Collectors.toSet());
+        List<String> outside = found.stream().filter(g -> !reachable.contains(g.getId())).map(WhatsAppGroup::getName).toList();
+        if (!outside.isEmpty()) {
+            throw unprocessable("source-unreachable", "Nenhum número seu participa destes grupos: " + names(outside));
+        }
+        if (!stores.isConnected(tenantId, Marketplace.SHOPEE)) {
+            throw unprocessable("store-not-connected",
+                    "Conecte a sua conta da Shopee em Configurações → Lojas: é ela que gera os seus links.");
+        }
     }
 
     /** Já pode enviar ou será promovido a administrador pelo worker (ver AdminPromoter). */
@@ -460,13 +511,14 @@ public class CampaignService {
 
     /** Rascunho, ou ativa/pausada com próxima execução: aceita ofertas novas. */
     private static boolean hasFutureRuns(Campaign c) {
-        return c.getStatus() == CampaignStatus.DRAFT || c.getNextRunAt() != null
-                && (c.getStatus() == CampaignStatus.ACTIVE || c.getStatus() == CampaignStatus.PAUSED);
+        return c.getScheduleType() != ScheduleType.CLONE && (c.getStatus() == CampaignStatus.DRAFT || c.getNextRunAt() != null
+                && (c.getStatus() == CampaignStatus.ACTIVE || c.getStatus() == CampaignStatus.PAUSED));
     }
 
     /** Rascunho ou campanha aberta que ainda vai executar. */
     static boolean isEditable(Campaign c) {
-        return c.getStatus() == CampaignStatus.DRAFT || (c.getRunCount() == 0 || c.getNextRunAt() != null)
+        return c.getStatus() == CampaignStatus.DRAFT || (c.getRunCount() == 0
+                || c.getNextRunAt() != null || c.getScheduleType() == ScheduleType.CLONE)
                 && (c.getStatus() == CampaignStatus.ACTIVE || c.getStatus() == CampaignStatus.PAUSED);
     }
 
@@ -476,7 +528,7 @@ public class CampaignService {
                 c.getIntervalSeconds(), c.getNextRunAt(), c.getLastRunAt(), c.getRunCount(), c.getOfferIds().size(),
                 c.getGroupIds().size(), c.getLinkIds().size(), c.getInstanceIds().size(), stats, isEditable(c),
                 hasFutureRuns(c), c.getCreatedAt(), targets, c.getOffersPerRun(), c.getPinnedOfferIds().size(),
-                c.getPinnedPerRun(), c.getPinnedEveryRuns(), c.isMixOffers());
+                c.getPinnedPerRun(), c.getPinnedEveryRuns(), c.isMixOffers(), c.getSourceGroupIds().size());
     }
 
     /** Grupos que a próxima execução alcança em cada campanha (mesma regra do planejador), por nome. */
