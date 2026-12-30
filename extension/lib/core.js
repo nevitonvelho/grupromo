@@ -205,3 +205,9 @@ export function since(iso, now = Date.now()) {
   if (hours < 48) return `há ${hours} h`;
   return `há ${Math.round(hours / 24)} dias`;
 }
+
+/** Cookies do navegador no formato do cabeçalho HTTP; ignora os que não cabem nele. */
+export function cookieHeader(cookies) {
+  return cookies.filter((c) => /^[\x21-\x7E]+$/.test(c.name) && /^[\x20-\x7E]*$/.test(c.value))
+    .map((c) => `${c.name}=${c.value}`).join('; ');
+}

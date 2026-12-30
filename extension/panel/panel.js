@@ -1,7 +1,7 @@
 /* global chrome */
 import { api, getConnection, login, logout, panelUrl, uploadImage } from '../lib/api.js';
 import {
-  STORE_LABEL, amazonAffiliateLink, cleanProductUrl, cleanTitle, detectStore, discountPercent, formatPrice,
+  STORE_LABEL, amazonAffiliateLink, cleanProductUrl, cleanTitle, cookieHeader, detectStore, discountPercent, formatPrice,
   parsePrice, shopeeAffiliateLink, since, sourceOf, toApiPrice, validAmazonTag, validMeliAffiliate,
   validShopeeAffiliateId,
 } from '../lib/core.js';
@@ -609,6 +609,32 @@ $('save-settings').addEventListener('click', async () => {
   if (current && current.store !== 'MERCADO_LIVRE' && !$('offer-form').hidden) {
     $('link').value = '';
     autoLink(collectSeq);
+  }
+});
+
+// ---------- Login do Mercado Livre ----------
+
+$('send-meli').addEventListener('click', async () => {
+  const status = $('meli-status');
+  // Precisa ser a primeira chamada: o Chrome só mostra o pedido de permissão em resposta direta ao clique.
+  const granted = await chrome.permissions.request({ permissions: ['cookies'] }).catch(() => false);
+  if (!granted) {
+    status.textContent = 'Sem a permissão de cookies não dá para enviar o login.';
+    return;
+  }
+  $('send-meli').disabled = true;
+  status.textContent = 'Enviando e testando com uma das suas ofertas…';
+  try {
+    const secret = cookieHeader(await chrome.cookies.getAll({ url: 'https://www.mercadolivre.com.br/' }));
+    if (!secret) throw new Error('Entre na sua conta do Mercado Livre neste navegador e tente de novo.');
+    await api('/api/v1/integrations/MERCADO_LIVRE', { method: 'PUT', body: { credentialId: 'sessao', secret }, timeout: 60000 });
+    status.textContent = 'Conectado: o Grupromo conseguiu ler o preço de uma oferta e vai conferir as outras antes de cada envio.';
+  } catch (error) {
+    if (!handleAuth(error)) status.textContent = error.message;
+  } finally {
+    $('send-meli').disabled = false;
+    // A permissão só serve para este envio.
+    await chrome.permissions.remove({ permissions: ['cookies'] }).catch(() => {});
   }
 });
 

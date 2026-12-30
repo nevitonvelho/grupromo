@@ -3,6 +3,7 @@ package com.grupix.store;
 import com.grupix.audit.AuditService;
 import com.grupix.media.MediaService;
 import com.grupix.offer.Marketplace;
+import com.grupix.offer.Offer;
 import com.grupix.offer.OfferService;
 import com.grupix.shared.crypto.SecretCipher;
 import com.grupix.shared.error.BusinessException;
@@ -33,18 +34,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class StoreIntegrationService {
 
     private static final Logger log = LoggerFactory.getLogger(StoreIntegrationService.class);
-    static final List<Marketplace> STORES = List.of(Marketplace.AMAZON, Marketplace.SHOPEE);
+    static final List<Marketplace> STORES = List.of(Marketplace.AMAZON, Marketplace.SHOPEE, Marketplace.MERCADO_LIVRE);
+    private static final int MAX_KEY_SECRET = 400;
     private static final int MAX_TITLE = 160;
     private static final Pattern AMAZON_TAG = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9-]{1,62}$");
     private static final Pattern SHOPEE_APP_ID = Pattern.compile("^\\d{5,20}$");
     private static final Pattern AMAZON_KEY = Pattern.compile("^AMAZON:[A-Z0-9]{10}$");
     private static final Pattern SHOPEE_KEY = Pattern.compile("^SHOPEE:\\d{1,15}:\\d{1,18}$");
+    private static final Pattern MELI_KEY = Pattern.compile("^MERCADO_LIVRE:MLB\\d{5,15}$");
+    /** Cookies: "nome=valor; nome=valor", sem quebras de linha. */
+    private static final Pattern COOKIES = Pattern.compile("^[\\x21-\\x7E]+=[\\x20-\\x7E]*$");
     /** Identificadores e segredos são ASCII visível; vão em cabeçalhos HTTP, então nada de quebras de linha. */
     private static final Pattern VISIBLE_ASCII = Pattern.compile("^[\\x21-\\x7E]+$");
 
     private final StoreIntegrationRepository repository;
     private final AmazonCreatorsClient amazon;
     private final ShopeeAffiliateClient shopee;
+    private final MercadoLivreClient mercadoLivre;
     private final StoreImageDownloader images;
     private final MediaService media;
     private final OfferService offers;
@@ -54,12 +60,14 @@ public class StoreIntegrationService {
     private final TransactionTemplate tx;
 
     public StoreIntegrationService(StoreIntegrationRepository repository, AmazonCreatorsClient amazon,
-                                   ShopeeAffiliateClient shopee, StoreImageDownloader images, MediaService media,
+                                   ShopeeAffiliateClient shopee, MercadoLivreClient mercadoLivre,
+                                   StoreImageDownloader images, MediaService media,
                                    OfferService offers, SecretCipher cipher, RateLimiter limiter, AuditService audit,
                                    TransactionTemplate tx) {
         this.repository = repository;
         this.amazon = amazon;
         this.shopee = shopee;
+        this.mercadoLivre = mercadoLivre;
         this.images = images;
         this.media = media;
         this.offers = offers;
@@ -79,7 +87,7 @@ public class StoreIntegrationService {
 
     /** Testa as credenciais na loja e só então as salva; se a loja recusar, a conexão anterior continua. */
     public IntegrationResponse connect(UUID tenantId, UUID userId, Marketplace store, ConnectRequest request) {
-        StoreClient client = client(store);
+        requireStore(store);
         String id = request.credentialId().strip();
         String version = null;
         String tag = null;
@@ -93,7 +101,7 @@ public class StoreIntegrationService {
             if (!AMAZON_TAG.matcher(tag).matches()) {
                 throw invalid("invalid-partner-tag", "Informe a sua tag de associado (ex.: minhaloja-20).");
             }
-        } else if (!SHOPEE_APP_ID.matcher(id).matches()) {
+        } else if (store == Marketplace.SHOPEE && !SHOPEE_APP_ID.matcher(id).matches()) {
             throw invalid("invalid-credential-id", "O App ID da Shopee tem só números.");
         }
         Optional<StoreIntegration> current = repository.findByTenantIdAndMarketplace(tenantId, store);
@@ -105,14 +113,14 @@ public class StoreIntegrationService {
         } else {
             throw invalid("secret-required", "Informe a chave secreta.");
         }
-        if (!VISIBLE_ASCII.matcher(id).matches() || !VISIBLE_ASCII.matcher(secret).matches()) {
+        if (!VISIBLE_ASCII.matcher(id).matches() || !validSecret(store, secret)) {
             throw invalid("invalid-credentials-format",
                     "As credenciais têm espaços ou caracteres inválidos. Copie de novo do painel da loja.");
         }
 
         limiter.check("store-verify", tenantId.toString(), 20, Duration.ofMinutes(10));
         try {
-            client.verify(new StoreCredentials(id, secret, version, tag));
+            verify(tenantId, store, new StoreCredentials(id, secret, version, tag));
         } catch (StoreException ex) {
             throw translate(ex);
         }
@@ -132,11 +140,11 @@ public class StoreIntegrationService {
 
     /** Refaz o teste com as credenciais salvas. */
     public IntegrationResponse test(UUID tenantId, Marketplace store) {
-        StoreClient client = client(store);
+        requireStore(store);
         StoreIntegration integration = require(tenantId, store);
         limiter.check("store-verify", tenantId.toString(), 20, Duration.ofMinutes(10));
         use(integration, c -> {
-            client.verify(c);
+            verify(tenantId, store, c);
             return null;
         });
         return tx.execute(status -> {
@@ -148,7 +156,7 @@ public class StoreIntegrationService {
 
     /** As ofertas já cadastradas continuam como estão. */
     public void disconnect(UUID tenantId, UUID userId, Marketplace store) {
-        client(store);
+        requireStore(store);
         tx.executeWithoutResult(status -> repository.findByTenantIdAndMarketplace(tenantId, store).ifPresent(i -> {
             repository.delete(i);
             audit.record(tenantId, userId, "STORE_DISCONNECTED", "store_integration", i.getId(),
@@ -213,7 +221,12 @@ public class StoreIntegrationService {
     }
 
     static boolean isKey(Marketplace store, String key) {
-        return (store == Marketplace.AMAZON ? AMAZON_KEY : SHOPEE_KEY).matcher(key).matches();
+        return switch (store) {
+            case AMAZON -> AMAZON_KEY.matcher(key).matches();
+            case SHOPEE -> SHOPEE_KEY.matcher(key).matches();
+            case MERCADO_LIVRE -> MELI_KEY.matcher(key).matches();
+            default -> false;
+        };
     }
 
     /** Consultas pedidas na tela; as do envio já são espaçadas pelos limites dos números. */
@@ -222,9 +235,40 @@ public class StoreIntegrationService {
     }
 
     /** Vazio = a loja respondeu que o produto não existe. */
-    Optional<StoreProduct> find(UUID tenantId, Marketplace store, String key) {
+    Optional<StoreProduct> find(UUID tenantId, Marketplace store, String key, String pageUrl) {
+        if (store == Marketplace.MERCADO_LIVRE) {
+            StoreIntegration session = require(tenantId, store);
+            if (session.getLastError() != null) {
+                // O site pediu login ou verificação: insistir só pioraria. Volta com um novo envio ou "Testar".
+                throw invalid("store-credentials", session.getLastError());
+            }
+            limiter.check("meli-page", tenantId.toString(), 60, Duration.ofHours(1));
+            return use(session, c -> mercadoLivre.find(c, key, pageUrl));
+        }
         StoreClient client = client(store);
         return use(require(tenantId, store), c -> client.find(c, key));
+    }
+
+    /** O Mercado Livre não tem API: o teste é ler a página de um produto já cadastrado. */
+    private void verify(UUID tenantId, Marketplace store, StoreCredentials credentials) {
+        if (store != Marketplace.MERCADO_LIVRE) {
+            client(store).verify(credentials);
+            return;
+        }
+        Offer sample = offers.sample(tenantId, store).orElseThrow(() -> invalid("sample-offer-required",
+                "Crie antes uma oferta do Mercado Livre pela extensão: usamos a página dela para testar a conexão."));
+        mercadoLivre.find(credentials, sample.getSourceKey(), sample.getSourceUrl());
+    }
+
+    private static boolean validSecret(Marketplace store, String secret) {
+        return store == Marketplace.MERCADO_LIVRE ? COOKIES.matcher(secret).matches()
+                : secret.length() <= MAX_KEY_SECRET && VISIBLE_ASCII.matcher(secret).matches();
+    }
+
+    private static void requireStore(Marketplace store) {
+        if (!STORES.contains(store)) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "not-found", "Ainda não há integração com esta loja.");
+        }
     }
 
     private <T> T use(StoreIntegration integration, Function<StoreCredentials, T> action) {
@@ -260,7 +304,8 @@ public class StoreIntegrationService {
     private StoreIntegration require(UUID tenantId, Marketplace store) {
         return repository.findByTenantIdAndMarketplace(tenantId, store).orElseThrow(() -> new BusinessException(
                 HttpStatus.CONFLICT, "store-not-connected",
-                "Conecte a sua conta da " + store.label() + " em Configurações → Lojas."));
+                "Conecte a sua conta " + (store == Marketplace.MERCADO_LIVRE ? "do " : "da ") + store.label()
+                        + " em Configurações → Lojas."));
     }
 
     private StoreClient client(Marketplace store) {
@@ -268,7 +313,7 @@ public class StoreIntegrationService {
             case AMAZON -> amazon;
             case SHOPEE -> shopee;
             default -> throw new BusinessException(HttpStatus.NOT_FOUND, "not-found",
-                    "Ainda não há integração com esta loja.");
+                    "Ainda não há busca de produtos nesta loja.");
         };
     }
 

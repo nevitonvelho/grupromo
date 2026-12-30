@@ -22,7 +22,7 @@ public final class StoreDtos {
             @NotBlank(message = "Informe o identificador da credencial")
             @Size(max = 200, message = "Use no máximo 200 caracteres") String credentialId,
             /** Em branco mantém o segredo salvo, se o identificador não mudou. */
-            @Size(max = 400, message = "Use no máximo 400 caracteres") String secret,
+            @Size(max = 16000, message = "Use no máximo 16000 caracteres") String secret,
             @Size(max = 10) String credentialVersion,
             @Size(max = 64, message = "Use no máximo 64 caracteres") String partnerTag) {
 

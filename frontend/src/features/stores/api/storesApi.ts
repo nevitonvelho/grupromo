@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { http } from '@/shared/api/http';
 
-/** Lojas com integração por API de afiliados. */
-export type StoreId = 'AMAZON' | 'SHOPEE';
+/** Lojas com integração. O Mercado Livre usa o login enviado pela extensão e só confere preços, sem busca. */
+export type StoreId = 'AMAZON' | 'SHOPEE' | 'MERCADO_LIVRE';
 
 export interface StoreIntegration {
   marketplace: StoreId;

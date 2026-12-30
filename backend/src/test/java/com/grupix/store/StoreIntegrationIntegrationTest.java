@@ -49,6 +49,7 @@ class StoreIntegrationIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired AmazonCreatorsClient amazon;
     @Autowired ShopeeAffiliateClient shopee;
+    @Autowired MercadoLivreClient mercadoLivre;
     @Autowired StoreImageDownloader images;
 
     Account account;
@@ -172,6 +173,45 @@ class StoreIntegrationIntegrationTest {
         send(account, post(BASE + "/AMAZON/test"), null).andExpect(status().isOk())
             .andExpect(jsonPath("$.lastError").doesNotExist());
         send(account, get(BASE), null).andExpect(jsonPath("$[0].lastError").doesNotExist());
+    }
+
+    @Test
+    void mercadoLivreSessionChecksOffersAndStopsWhenTheSiteAsksForVerification() throws Exception {
+        String cookies = "ssid=abc; _csrf=" + "x".repeat(3000);
+        Map<String, Object> body = Map.of("credentialId", "sessao", "secret", cookies);
+        send(account, put(BASE + "/MERCADO_LIVRE"), body).andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.code").value("sample-offer-required"));
+
+        String key = "MERCADO_LIVRE:MLB123456";
+        String url = "https://www.mercadolivre.com.br/p/MLB123456";
+        String id = json.readTree(send(account, post("/api/v1/offers"), Map.of("title", "Fone", "promoPrice", "99.90",
+                "productUrl", "https://meli.la/abc", "marketplace", "MERCADO_LIVRE", "sourceKey", key, "sourceUrl", url))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        when(mercadoLivre.find(any(), eq(key), eq(url))).thenReturn(Optional.of(new StoreProduct(key, "Fone",
+                new BigDecimal("79.90"), null, null, null, true, null, url, url, null, null)));
+
+        String saved = send(account, put(BASE + "/MERCADO_LIVRE"), body).andExpect(status().isOk())
+            .andExpect(jsonPath("$.connected").value(true)).andReturn().getResponse().getContentAsString();
+        assertThat(saved).doesNotContain("ssid");
+        assertThat(jdbc.queryForObject("SELECT secret_encrypted FROM store_integrations WHERE tenant_id = ?",
+                String.class, account.tenantId())).startsWith("v1:").doesNotContain("ssid");
+        verify(mercadoLivre).find(argThat(c -> c.secret().equals(cookies)), eq(key), eq(url));
+        send(account, post("/api/v1/offers/" + id + "/store-check"), null).andExpect(status().isOk())
+            .andExpect(jsonPath("$.promoPrice").value(79.9));
+
+        // Pediu verificação: fica marcado e as próximas conferências nem abrem o site.
+        when(mercadoLivre.find(any(), any(), any())).thenThrow(new StoreException(Reason.CREDENTIALS, "Pediu verificação"));
+        org.mockito.Mockito.clearInvocations(mercadoLivre);
+        for (int i = 0; i < 2; i++) {
+            send(account, post("/api/v1/offers/" + id + "/store-check"), null)
+                .andExpect(jsonPath("$.code").value("store-credentials"));
+        }
+        verify(mercadoLivre, org.mockito.Mockito.times(1)).find(any(), any(), any());
+        send(account, get(BASE), null).andExpect(jsonPath("$[2].lastError").value("Pediu verificação"));
+
+        send(account, get(BASE + "/MERCADO_LIVRE/products").param("q", "fone"), null).andExpect(status().isNotFound());
+        send(account, put(BASE + "/MERCADO_LIVRE"), Map.of("credentialId", "sessao", "secret", "a=b\r\nX: y"))
+            .andExpect(jsonPath("$.code").value("invalid-credentials-format"));
     }
 
     private static StoreProduct product() {

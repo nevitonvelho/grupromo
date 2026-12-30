@@ -62,6 +62,15 @@ class ExtensionIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("store-not-connected"));
         mvc.perform(get("/api/v1/integrations").header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden());
+        // A única conexão que ela envia é o login do Mercado Livre (aqui falta uma oferta para o teste)
+        String session = "{\"credentialId\":\"sessao\",\"secret\":\"ssid=abc\"}";
+        mvc.perform(put("/api/v1/integrations/MERCADO_LIVRE").header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON).content(session)).andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.code").value("sample-offer-required"));
+        mvc.perform(put("/api/v1/integrations/SHOPEE").header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON).content(session)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/integrations/MERCADO_LIVRE").header(HttpHeaders.AUTHORIZATION, bearer))
+            .andExpect(status().isForbidden());
         mvc.perform(delete("/api/v1/integrations/AMAZON").header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/groups").header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/whatsapp/instances").header(HttpHeaders.AUTHORIZATION, bearer))

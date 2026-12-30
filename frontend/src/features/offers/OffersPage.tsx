@@ -48,8 +48,8 @@ export function OffersPage() {
 
 type StatusView = 'all' | OfferStatus | 'unavailable';
 
-/** Lojas cuja API confere preço e disponibilidade. */
-const canCheck = (o: Offer) => (o.sourceKey ? /^(AMAZON|SHOPEE):/.test(o.sourceKey) : o.marketplace === 'AMAZON' || o.marketplace === 'SHOPEE');
+/** Lojas em que o servidor confere preço e disponibilidade. */
+const canCheck = (o: Offer) => (o.sourceKey ? /^(AMAZON|SHOPEE|MERCADO_LIVRE):/.test(o.sourceKey) : o.marketplace === 'AMAZON' || o.marketplace === 'SHOPEE');
 
 function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreatingChange: (v: boolean) => void }) {
   const { message, modal } = App.useApp();

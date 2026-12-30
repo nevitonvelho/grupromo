@@ -27,6 +27,15 @@ public interface OfferRepository extends JpaRepository<Offer, UUID>, JpaSpecific
     List<Offer> findDueForPriceCheck(@Param("tenantId") UUID tenantId, @Param("before") java.time.Instant before,
                                      org.springframework.data.domain.Limit limit);
 
+    /** Uma página de produto da loja, para testar a conexão: de preferência a conferida há menos tempo. */
+    @Query("""
+            select o from Offer o
+             where o.tenantId = :tenantId and o.sourceUrl is not null and o.sourceKey like concat(:store, ':%')
+             order by case when o.status = com.grupix.offer.OfferStatus.ACTIVE then 0 else 1 end,
+                      o.priceCheckedAt desc nulls last""")
+    List<Offer> findSamples(@Param("tenantId") UUID tenantId, @Param("store") String store,
+                            org.springframework.data.domain.Limit limit);
+
     @Query("""
             select distinct o.category from Offer o
              where o.tenantId = :tenantId and o.category is not null

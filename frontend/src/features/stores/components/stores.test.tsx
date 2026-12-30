@@ -59,6 +59,18 @@ describe('StoresTab', () => {
     await waitFor(() => expect(connect).toHaveBeenCalledWith('AMAZON', expect.objectContaining({ partnerTag: 'loja-20', credentialVersion: '3.1' })));
   });
 
+  it('Mercado Livre é conectado pela extensão, sem formulário nem busca', async () => {
+    role('TENANT_ADMIN');
+    const meli: StoreIntegration = { marketplace: 'MERCADO_LIVRE', label: 'Mercado Livre', connected: false };
+    const list = vi.spyOn(storesApi, 'list').mockResolvedValue([meli]);
+    show(<StoresTab />);
+    expect(await screen.findByText('Enviar meu login do Mercado Livre')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    list.mockResolvedValue([{ ...meli, connected: true }]);
+    show(<StoreSearchDrawer onClose={() => {}} onImported={() => {}} />);
+    expect(await screen.findByText('Nenhuma loja conectada')).toBeInTheDocument();
+  });
+
   it('usuário comum não vê ações de configuração', async () => {
     role('TENANT_USER');
     vi.spyOn(storesApi, 'list').mockResolvedValue(on);

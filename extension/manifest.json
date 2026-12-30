@@ -2,10 +2,11 @@
   "manifest_version": 3,
   "name": "Grupromo — Importar ofertas",
   "short_name": "Grupromo",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Cria ofertas no Grupromo a partir de produtos da Amazon, Mercado Livre e Shopee e inclui nas suas campanhas.",
   "minimum_chrome_version": "116",
   "permissions": ["scripting", "storage", "sidePanel", "alarms"],
+  "optional_permissions": ["cookies"],
   "host_permissions": [
     "https://app.grupromo.com.br/*",
     "http://localhost/*",

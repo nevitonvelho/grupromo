@@ -19,7 +19,7 @@ interface Props {
 export function StoreSearchDrawer({ onClose, onImported }: Props) {
   const { message } = App.useApp();
   const stores = useStores();
-  const connected = stores.data?.filter((s) => s.connected) ?? [];
+  const connected = stores.data?.filter((s) => s.connected && s.marketplace !== 'MERCADO_LIVRE') ?? [];
   const [chosen, setChosen] = useState<StoreId>();
   const store = connected.find((s) => s.marketplace === chosen) ?? connected[0];
   const [query, setQuery] = useState('');

@@ -380,5 +380,10 @@ publicadas há ≥ 2 semanas); TypeScript 5.9 (a 7.x nativa ainda é nova para o
 - Loja sem resposta: envia com o último preço se ele tem menos de 24 h; senão, tenta de novo mais tarde e falha com o motivo.
 - **Extensão 1.4:** com a loja conectada, o link de afiliado sai pela API (conta da empresa); sem conexão ou com falha, vale
   o modo anterior (tag ou ID dos ajustes). Mercado Livre não muda.
-- Só vale para Amazon e Shopee conectadas. Mercado Livre continua com a conferência pela extensão.
+- **Mercado Livre por sessão (V24, 29/12/2026, pedido e risco assumidos pelo cliente):** não há API de afiliados. O
+  administrador envia pela extensão 1.5 os cookies do próprio login; ficam cifrados como os demais segredos e
+  `MercadoLivreClient` lê a página do produto (`source_url`) antes do envio. Os cookies só vão para https de
+  mercadolivre.com.br. Uma leitura vale 1 h, até 60 páginas por hora por empresa. Se o site pedir login ou verificação, a
+  integração marca o erro e não abre mais páginas até um novo envio ou “Testar”: nada tenta contornar a verificação.
+  Nesse caso vale a regra das 24 h acima. Sem a conexão, segue a conferência pela extensão. Não há busca de produtos.
 - Fora do escopo por enquanto: links encurtados na busca.

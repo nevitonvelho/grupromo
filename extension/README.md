@@ -56,11 +56,12 @@ duplicar.
 - A senha não é guardada. O login gera um **token da extensão** (30 dias, renovado com o uso) guardado só no
   armazenamento local da extensão.
 - Cada chamada usa um access token de 15 minutos com escopo `extension`. Esse token só acessa ofertas,
-  imagens, campanhas (listar e incluir oferta) e a consulta de produtos nas lojas conectadas, nunca credenciais, grupos, números, usuários ou configurações.
+  imagens, campanhas (listar e incluir oferta) e a consulta de produtos nas lojas conectadas, e o envio do login do Mercado Livre; nunca lê credenciais, nem acessa grupos, números, usuários ou configurações.
 - Em **Configurações → Extensão do navegador**, no painel, você vê os navegadores conectados e pode
   desconectá-los. Trocar a senha ou desativar o usuário também desconecta todos.
-- A extensão só lê a página quando o painel está aberto. Não lê cookies nem envia o HTML da página. A imagem
-  é baixada pela extensão e enviada ao Grupromo (o servidor não acessa as lojas).
+- A extensão só lê a página quando o painel está aberto e não envia o HTML dela. Só lê cookies em **Enviar meu login do
+  Mercado Livre** (Ajustes de afiliado): pede a permissão no clique, envia os cookies desse site ao Grupromo e devolve a permissão. A imagem
+  é baixada pela extensão e enviada ao Grupromo (o servidor não baixa por ela).
 
 ## Testes
 

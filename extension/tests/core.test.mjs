@@ -96,3 +96,9 @@ test('tempo desde a última conferência', () => {
   assert.equal(since('2026-12-17T09:00:00Z', now), 'há 3 h');
   assert.equal(since('2026-12-14T12:00:00Z', now), 'há 3 dias');
 });
+
+test('cookies viram um cabeçalho, sem valores que o quebrariam', async () => {
+  const { cookieHeader } = await import('../lib/core.js');
+  assert.equal(cookieHeader([{ name: 'ssid', value: 'a=b' }, { name: 'x', value: 'q\r\nY: 1' }, { name: '_csrf', value: '' }]), 'ssid=a=b; _csrf=');
+  assert.equal(cookieHeader([]), '');
+});

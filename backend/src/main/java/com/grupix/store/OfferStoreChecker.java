@@ -27,6 +27,8 @@ public class OfferStoreChecker {
     private static final Logger log = LoggerFactory.getLogger(OfferStoreChecker.class);
     /** A mesma oferta vai a vários grupos em seguida: uma consulta serve para todos. */
     static final Duration FRESH = Duration.ofMinutes(10);
+    /** No Mercado Livre cada consulta abre a página do produto: menos visitas. */
+    static final Duration FRESH_PAGE = Duration.ofHours(1);
     /** Sem resposta da loja, o último preço ainda vale por este tempo (o mesmo do aviso de preço desatualizado). */
     static final Duration FALLBACK = Duration.ofHours(24);
 
@@ -49,11 +51,12 @@ public class OfferStoreChecker {
     public Optional<String> beforeSending(Offer offer) {
         Instant now = Instant.now();
         Instant checked = offer.getPriceCheckedAt();
-        if (offer.getStatus() != OfferStatus.ACTIVE || (checked != null && checked.isAfter(now.minus(FRESH)))) {
+        Target target = target(offer).orElse(null);
+        if (offer.getStatus() != OfferStatus.ACTIVE || target == null) {
             return Optional.empty();
         }
-        Target target = target(offer).orElse(null);
-        if (target == null || !stores.isConnected(offer.getTenantId(), target.store())) {
+        Duration fresh = target.store() == Marketplace.MERCADO_LIVRE ? FRESH_PAGE : FRESH;
+        if ((checked != null && checked.isAfter(now.minus(fresh))) || !stores.isConnected(offer.getTenantId(), target.store())) {
             return Optional.empty();
         }
         try {
@@ -70,25 +73,27 @@ public class OfferStoreChecker {
     public OfferResponse checkNow(UUID tenantId, UUID userId, UUID offerId) {
         Offer offer = offers.require(tenantId, offerId);
         Target target = target(offer).orElseThrow(() -> new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY,
-                "store-check-unsupported", "Só conferimos por aqui ofertas ligadas a um produto da Amazon ou da Shopee."));
+                "store-check-unsupported", "Só conferimos por aqui ofertas ligadas a um produto da Amazon, da Shopee ou do Mercado Livre."));
         stores.limitChecks(tenantId);
         return check(offer, target, userId);
     }
 
     private OfferResponse check(Offer offer, Target target, UUID userId) {
+        boolean meli = target.store() == Marketplace.MERCADO_LIVRE;
         String store = target.store().label();
-        StoreProduct product = stores.find(offer.getTenantId(), target.store(), target.key()).orElse(null);
+        String in = (meli ? "no " : "na ") + store;
+        StoreProduct product = stores.find(offer.getTenantId(), target.store(), target.key(), offer.getSourceUrl()).orElse(null);
         if (product == null || !product.available()) {
-            String reason = product != null ? "O produto está esgotado na " + store + "."
+            String reason = product != null ? "O produto está esgotado " + in + "."
                     : target.store() == Marketplace.SHOPEE
                     ? "O produto não existe mais na Shopee ou saiu do programa de afiliados."
-                    : "O produto não existe mais na " + store + ".";
+                    : "O produto não existe mais " + in + ".";
             return offers.checkPrice(offer.getTenantId(), userId, offer.getId(),
                     new PriceCheckRequest(false, null, null, false, null, null), reason).offer();
         }
         if (product.price() == null) {
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "store-unavailable",
-                    "A " + store + " não informou o preço deste produto.");
+                    (meli ? "O " : "A ") + store + " não informou o preço deste produto.");
         }
         BigDecimal original = product.originalPrice();
         if (target.store() == Marketplace.SHOPEE && product.price().compareTo(offer.getPromoPrice()) == 0) {
@@ -105,7 +110,8 @@ public class OfferStoreChecker {
             if (key == null) {
                 key = ProductLinks.key(store, offer.getProductUrl()).orElse(null);
             }
-            if (key != null && StoreIntegrationService.isKey(store, key)) {
+            if (key != null && StoreIntegrationService.isKey(store, key)
+                    && (store != Marketplace.MERCADO_LIVRE || offer.getSourceUrl() != null)) {
                 return Optional.of(new Target(store, key));
             }
         }

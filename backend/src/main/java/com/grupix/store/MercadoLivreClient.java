@@ -1,0 +1,214 @@
+package com.grupix.store;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.grupix.store.StoreException.Reason;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * Lê preço e disponibilidade na página do produto do Mercado Livre, com a sessão que a própria empresa enviou pela
+ * extensão. Os cookies só vão para endereços https de mercadolivre.com.br. Se o site pedir login ou verificação, a
+ * leitura para com {@link Reason#CREDENTIALS}: nada aqui tenta resolver ou contornar a verificação.
+ */
+@Component
+public class MercadoLivreClient {
+
+    private static final Logger log = LoggerFactory.getLogger(MercadoLivreClient.class);
+    private static final int MAX_HOPS = 4;
+    private static final int MAX_BYTES = 6 * 1024 * 1024;
+    private static final String USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/143.0.0.0 Safari/537.36";
+    private static final Pattern VERIFICATION = Pattern.compile(
+            "account-verification|captcha|/login|/registration|/jms/", Pattern.CASE_INSENSITIVE);
+    /** Os mesmos avisos que a extensão reconhece (page/collect.js). */
+    private static final Pattern OUT = Pattern.compile(
+            "esgotado|indispon[ií]vel|não disponível|sem estoque|(publicação|anúncio) (pausad|finalizad)[oa]",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final String NOTICES = ".ui-pdp-message, .andes-message, .ui-pdp-stock-information, .ui-pdp-buybox, "
+            + ".ui-pdp-container__row--paused";
+
+    private final RestClient http;
+    private final ObjectMapper json;
+
+    @Autowired
+    public MercadoLivreClient(RestClient.Builder builder, ObjectMapper json) {
+        this(builder.clone().requestFactory(StoreHttp.requestFactory()).build(), json);
+    }
+
+    MercadoLivreClient(RestClient http, ObjectMapper json) {
+        this.http = http;
+        this.json = json;
+    }
+
+    private record Page(int status, String location, String html) {
+    }
+
+    /** Produto da página {@code url}; vazio = a página não existe mais. */
+    public Optional<StoreProduct> find(StoreCredentials c, String key, String url) {
+        URI uri = URI.create(url);
+        for (int hop = 0; hop < MAX_HOPS; hop++) {
+            if (!isStore(uri)) {
+                throw unavailable("O Mercado Livre abriu um endereço inesperado.");
+            }
+            if (uri.getPath() != null && VERIFICATION.matcher(uri.getPath()).find()) {
+                throw blocked();
+            }
+            Page page = get(uri, c.secret());
+            if (page.status() >= 300 && page.status() < 400 && page.location() != null) {
+                try {
+                    uri = uri.resolve(page.location());
+                } catch (IllegalArgumentException ex) {
+                    throw unavailable("O Mercado Livre abriu um endereço inesperado.");
+                }
+                continue;
+            }
+            switch (page.status()) {
+                case 200 -> {
+                    return Optional.of(read(page.html(), key, uri));
+                }
+                case 404, 410 -> {
+                    return Optional.empty();
+                }
+                case 401, 403 -> throw blocked();
+                case 429 -> throw new StoreException(Reason.THROTTLED,
+                        "O Mercado Livre limitou as consultas. Aguarde um pouco e tente de novo.");
+                default -> {
+                    log.warn("Mercado Livre: HTTP {}", page.status());
+                    throw unavailable("O Mercado Livre não respondeu como esperado. Tente de novo em instantes.");
+                }
+            }
+        }
+        throw unavailable("O Mercado Livre redirecionou vezes demais.");
+    }
+
+    private Page get(URI uri, String cookies) {
+        try {
+            return http.get().uri(uri)
+                    .header("Cookie", cookies)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "text/html,application/xhtml+xml")
+                    .header("Accept-Language", "pt-BR,pt;q=0.9")
+                    .exchange((request, response) -> new Page(response.getStatusCode().value(),
+                            response.getHeaders().getFirst("Location"),
+                            new String(response.getBody().readNBytes(MAX_BYTES), StandardCharsets.UTF_8)));
+        } catch (RestClientException ex) {
+            log.warn("Mercado Livre: {}", ex.getClass().getSimpleName());
+            throw unavailable("O Mercado Livre não respondeu. Tente de novo em instantes.");
+        }
+    }
+
+    private StoreProduct read(String html, String key, URI uri) {
+        Document page = Jsoup.parse(html, uri.toString());
+        if (page.selectFirst("form[action*=captcha], #captcha, .g-recaptcha") != null) {
+            throw blocked();
+        }
+        // O anúncio pode ter acabado e levar a outro: nunca usar o preço de outro produto.
+        String id = key.substring(key.indexOf("MLB") + 3);
+        if (!Pattern.compile("MLB-?" + id + "(?!\\d)", Pattern.CASE_INSENSITIVE).matcher(uri.getPath()).find()) {
+            throw unavailable("O Mercado Livre abriu outro produto (o anúncio pode ter acabado). Confira a oferta.");
+        }
+        Element heading = page.selectFirst(".ui-pdp-title");
+        if (heading == null || heading.text().isBlank()) {
+            throw unavailable("A página do Mercado Livre não mostrou o produto.");
+        }
+        BigDecimal price = amount(page.selectFirst(
+                ".ui-pdp-price__second-line .andes-money-amount:not(.andes-money-amount--previous)"));
+        boolean available = true;
+        if (price == null) {
+            JsonNode offer = structuredOffer(page);
+            available = page.select(NOTICES).stream().noneMatch(n -> OUT.matcher(start(n.text())).find())
+                    && !offer.path("availability").asText("").endsWith("OutOfStock");
+            if (available) {
+                price = structuredPrice(offer);
+            }
+        }
+        BigDecimal original = amount(page.selectFirst(".ui-pdp-price__original-value.andes-money-amount, "
+                + ".ui-pdp-price__original-value .andes-money-amount, "
+                + ".ui-pdp-price__main-container .andes-money-amount--previous"));
+        if (original != null && (price == null || original.compareTo(price) <= 0)) {
+            original = null;
+        }
+        String link = uri.toString();
+        return new StoreProduct(key, heading.text().strip(), price, original, null, null, available, null, link, link,
+                null, null);
+    }
+
+    private static String start(String text) {
+        return text.substring(0, Math.min(200, text.length()));
+    }
+
+    /** "1.299" e "90" ficam em elementos separados. */
+    private static BigDecimal amount(Element node) {
+        Element fraction = node == null ? null : node.selectFirst(".andes-money-amount__fraction");
+        if (fraction == null) {
+            return null;
+        }
+        String whole = fraction.text().replaceAll("\\D", "");
+        Element decimals = node.selectFirst(".andes-money-amount__cents");
+        String cents = decimals == null || decimals.text().isBlank() ? "00" : decimals.text().strip();
+        return whole.isEmpty() || whole.length() > 9 || !cents.matches("\\d{2}") ? null : positive(whole + "." + cents);
+    }
+
+    private static BigDecimal structuredPrice(JsonNode offer) {
+        return "BRL".equals(offer.path("priceCurrency").asText("")) ? positive(offer.path("price").asText("")) : null;
+    }
+
+    private static BigDecimal positive(String value) {
+        try {
+            BigDecimal price = new BigDecimal(value).setScale(2, RoundingMode.HALF_UP);
+            return price.signum() > 0 ? price : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /** {@code offers} do Product em JSON-LD, usado quando o preço não está no HTML. */
+    private JsonNode structuredOffer(Document page) {
+        for (Element script : page.select("script[type=application/ld+json]")) {
+            try {
+                JsonNode root = json.readTree(script.data());
+                for (JsonNode node : root.isArray() ? root : root.has("@graph") ? root.get("@graph") : json.createArrayNode().add(root)) {
+                    if ("Product".equals(node.path("@type").asText())) {
+                        JsonNode offers = node.path("offers");
+                        return offers.isArray() ? offers.path(0) : offers;
+                    }
+                }
+            } catch (JsonProcessingException ex) {
+                // bloco malformado: tenta o próximo
+            }
+        }
+        return json.createObjectNode();
+    }
+
+    /** Os cookies valem como login: só saem para o próprio site, por https. */
+    private static boolean isStore(URI uri) {
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        return "https".equalsIgnoreCase(uri.getScheme()) && uri.getPort() == -1 && uri.getUserInfo() == null
+                && (host.equals("mercadolivre.com.br") || host.endsWith(".mercadolivre.com.br"));
+    }
+
+    private static StoreException blocked() {
+        return new StoreException(Reason.CREDENTIALS, "O Mercado Livre pediu login ou verificação, e a conferência "
+                + "automática parou. Abra o site no navegador, conclua o que ele pedir e envie o login de novo pela extensão.");
+    }
+
+    private static StoreException unavailable(String message) {
+        return new StoreException(Reason.UNAVAILABLE, message);
+    }
+}

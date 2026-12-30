@@ -30,7 +30,7 @@ public class StoreIntegration {
     @Column(name = "credential_id", nullable = false, length = 200)
     private String credentialId;
 
-    @Column(name = "secret_encrypted", nullable = false, length = 1024)
+    @Column(name = "secret_encrypted", nullable = false, columnDefinition = "text")
     private String secretEncrypted;
 
     @Column(name = "credential_version", length = 10)

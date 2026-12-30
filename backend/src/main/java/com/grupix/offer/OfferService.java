@@ -206,6 +206,12 @@ public class OfferService {
         return new PriceCheckResponse(OfferResponse.of(offer), oldPromo, oldOriginal, changed, false);
     }
 
+    /** Oferta usada para testar a leitura da loja. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Offer> sample(UUID tenantId, Marketplace store) {
+        return repository.findSamples(tenantId, store.name(), org.springframework.data.domain.Limit.of(1)).stream().findFirst();
+    }
+
     private static BigDecimal normalize(BigDecimal v) {
         return v == null ? null : v.stripTrailingZeros();
     }

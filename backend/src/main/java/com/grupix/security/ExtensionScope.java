@@ -24,6 +24,7 @@ public final class ExtensionScope implements AuthorizationManager<RequestAuthori
     /**
      * Ler o próprio perfil, ofertas, imagens e campanhas; criar ofertas e imagens; conferir preços;
      * consultar um produto na loja conectada (link de afiliado), sem ver as credenciais;
+     * enviar o login do Mercado Livre (só administradores; nunca é devolvido);
      * incluir oferta em campanha.
      */
     static final List<Route> ALLOWED = List.of(
@@ -35,6 +36,7 @@ public final class ExtensionScope implements AuthorizationManager<RequestAuthori
             new Route(HttpMethod.GET, "/api/v1/offers/price-check"),
             new Route(HttpMethod.POST, "/api/v1/offers/*/price"),
             new Route(HttpMethod.GET, "/api/v1/integrations/*/products"),
+            new Route(HttpMethod.PUT, "/api/v1/integrations/MERCADO_LIVRE"),
             new Route(HttpMethod.POST, "/api/v1/media"),
             new Route(HttpMethod.GET, "/api/v1/media/*"),
             new Route(HttpMethod.GET, "/api/v1/campaigns"),

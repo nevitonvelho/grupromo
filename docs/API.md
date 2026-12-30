@@ -47,7 +47,7 @@
 extensão troca esse token em `POST /api/v1/extension/token` (`{token}` no corpo) por um access token
 de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/POST /offers`,
 `GET /offers/categories`, `GET /offers/by-source?key=`, `GET /offers/price-check?olderThanHours=&limit=`,
-`POST /offers/{id}/price` (`{available, promoPrice, originalPrice, reactivate, sourceKey, sourceUrl}`), `GET /integrations/{loja}/products`, `POST /media`, `GET /media/{id}`, `GET /campaigns` e
+`POST /offers/{id}/price` (`{available, promoPrice, originalPrice, reactivate, sourceKey, sourceUrl}`), `GET /integrations/{loja}/products`, `PUT /integrations/MERCADO_LIVRE` (administrador), `POST /media`, `GET /media/{id}`, `GET /campaigns` e
 `POST /campaigns/{id}/offers`; qualquer outra rota responde 403. `POST /api/v1/extension/logout`
 (`{token}`) desconecta. No painel: `GET /api/v1/extension/sessions` e
 `DELETE /api/v1/extension/sessions/{id}`. Token inválido ou revogado → 401 `extension-session-expired`.
@@ -106,13 +106,13 @@ de 15 min com o claim `scp=extension`. Esse token só acessa: `GET /me`, `GET/PO
 | GET / PUT / DELETE | `/api/v1/group-links/{id}` | usuário de empresa | Detalhe com os grupos da sequência / editar (vale para os próximos grupos; `applyToExisting: [NAME, DESCRIPTION, PICTURE, ONLY_ADMINS, ONLY_ADMINS_EDIT, MEMBERS_INVITE]` aplica também aos existentes, em segundo plano: `pendingSettings`/`settingsError` em cada grupo) / excluir (grupos permanecem) |
 | PATCH | `/api/v1/group-links/{id}` | usuário de empresa | `{enabled}` |
 | GET | `/g/{slug}` | pública | 302 para o convite do grupo atual; 404 (HTML) se pausado/inexistente |
-| GET | `/api/v1/integrations` | usuário de empresa | Lojas com integração (`AMAZON`, `SHOPEE`) e situação da conexão. O segredo nunca é devolvido; `credentialId`, só para administradores |
-| PUT | `/api/v1/integrations/{loja}` | administrador | `{credentialId, secret?, credentialVersion?, partnerTag?}`: testa na loja e só então salva. `secret` vazio mantém o salvo, se o `credentialId` não mudou (senão, `secret-required` 422). Versão e tag só na Amazon |
+| GET | `/api/v1/integrations` | usuário de empresa | Lojas com integração (`AMAZON`, `SHOPEE`, `MERCADO_LIVRE`) e situação da conexão. O segredo nunca é devolvido; `credentialId`, só para administradores |
+| PUT | `/api/v1/integrations/{loja}` | administrador | `{credentialId, secret?, credentialVersion?, partnerTag?}`: testa na loja e só então salva. `secret` vazio mantém o salvo, se o `credentialId` não mudou (senão, `secret-required` 422). Versão e tag só na Amazon. `MERCADO_LIVRE`: `credentialId` fixo `sessao` e os cookies do login em `secret`, enviados pela extensão; `sample-offer-required` 422 se não há oferta do Mercado Livre para o teste |
 | POST | `/api/v1/integrations/{loja}/test` | administrador | Testa de novo as credenciais salvas |
 | DELETE | `/api/v1/integrations/{loja}` | administrador | Desconecta e apaga as credenciais; as ofertas continuam |
 | GET | `/api/v1/integrations/{loja}/products` | usuário de empresa | Busca (`q` = palavras ou link completo do produto, `page` 1–10) |
 | POST | `/api/v1/integrations/{loja}/products/import` | usuário de empresa | `{key}` → dados para o formulário de oferta, com o link de afiliado e a foto já salva. Não cadastra a oferta |
-| POST | `/api/v1/offers/{id}/store-check` | usuário de empresa | Confere agora na API da loja (Amazon, Shopee): atualiza o preço, desativa com `unavailableReason` ou reativa se o produto voltou. `store-check-unsupported` 422. `GET /offers?unavailable=true` lista as que saíram das campanhas |
+| POST | `/api/v1/offers/{id}/store-check` | usuário de empresa | Confere agora na loja (Amazon, Shopee, Mercado Livre): atualiza o preço, desativa com `unavailableReason` ou reativa se o produto voltou. `store-check-unsupported` 422. `GET /offers?unavailable=true` lista as que saíram das campanhas |
 | GET | `/api/v1/offers/ids` | usuário de empresa | IDs de todas as ofertas de um filtro (mesmos filtros da lista, até 2000) |
 | POST | `/api/v1/offers/bulk-delete` | usuário de empresa | `{ids}` (1 a 2000) → `{deleted}`. Também saem das campanhas; o histórico continua |
 | POST | `/webhooks/evolution/{id}` | segredo do número | Somente rede interna (Evolution → backend) |

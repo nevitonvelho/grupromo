@@ -3,6 +3,7 @@ package com.grupix.support;
 import com.grupix.integration.evolution.EvolutionApiClient;
 import com.grupix.shared.mail.MailService;
 import com.grupix.store.AmazonCreatorsClient;
+import com.grupix.store.MercadoLivreClient;
 import com.grupix.store.ShopeeAffiliateClient;
 import com.grupix.store.StoreImageDownloader;
 import java.lang.annotation.ElementType;
@@ -27,6 +28,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ActiveProfiles("test")
 @Import(TestcontainersConfig.class)
 @MockitoBean(types = {EvolutionApiClient.class, MailService.class, AmazonCreatorsClient.class,
-        ShopeeAffiliateClient.class, StoreImageDownloader.class})
+        ShopeeAffiliateClient.class, MercadoLivreClient.class, StoreImageDownloader.class})
 public @interface IntegrationTest {
 }

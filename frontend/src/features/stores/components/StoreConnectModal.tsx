@@ -4,7 +4,7 @@ import { errorMessage, problemOf } from '@/shared/api/http';
 import { storesApi, useStoreMutation, type ConnectInput, type StoreId, type StoreIntegration } from '../api/storesApi';
 import { StoreLogo } from './StoreLogo';
 
-const TEXT: Record<StoreId, { id: string; secret: string; steps: ReactNode }> = {
+const TEXT: Record<Exclude<StoreId, 'MERCADO_LIVRE'>, { id: string; secret: string; steps: ReactNode }> = {
   AMAZON: {
     id: 'Credential ID', secret: 'Credential Secret',
     steps: <>
@@ -28,7 +28,7 @@ const VERSIONS = ['3.1', '3.2', '3.3', '2.1', '2.2', '2.3'].map((value) => ({
   value, label: value === '3.1' ? '3.1 (contas novas do Brasil)' : value,
 }));
 
-export function StoreConnectModal({ store, onClose }: { store: StoreIntegration; onClose: () => void }) {
+export function StoreConnectModal({ store, onClose }: { store: StoreIntegration & { marketplace: keyof typeof TEXT }; onClose: () => void }) {
   const { message } = App.useApp();
   const [form] = Form.useForm<ConnectInput>();
   const connect = useStoreMutation((input: ConnectInput) => storesApi.connect(store.marketplace, input));
