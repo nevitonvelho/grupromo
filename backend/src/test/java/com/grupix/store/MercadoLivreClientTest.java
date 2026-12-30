@@ -99,6 +99,60 @@ class MercadoLivreClientTest {
         assertReason(Reason.UNAVAILABLE);
     }
 
+    static final String LINK = "https://meli.la/2abcDEF";
+    static final String SOCIAL = "https://www.mercadolivre.com.br/social/loja?matt_word=loja";
+
+    @Test
+    void readsWhatTheCustomerSeesInTheShareLinkWithoutLogin() {
+        share("<div class='poly-price__current'>" + money("165", "50") + "</div>", "");
+        StoreProduct p = client.findByLink(LINK, KEY);
+        assertThat(p.price()).isEqualByComparingTo("165.50");
+        assertThat(p.originalPrice()).isEqualByComparingTo("1204");
+        assertThat(p.title()).isEqualTo("Pausado Relógio");
+        assertThat(p.available()).isTrue(); // "Pausado" só no título não conta
+        assertThat(p.pageUrl()).isEqualTo("https://www.mercadolivre.com.br/x/p/MLB123456");
+        assertThat(p.imageUrl()).isEqualTo("https://http2.mlstatic.com/a.webp");
+
+        share("<div class='poly-price__current'>" + money("485", "64") + " no Pix</div>",
+                "ou " + money("1.511", "20") + " em outros meios");
+        assertThat(client.findByLink(LINK, null).price()).isEqualByComparingTo("1511.20");
+        assertThat(share("", "Anúncio pausado").findByLink(LINK, "MERCADO_LIVRE:MLB999999").available()).isFalse();
+    }
+
+    @Test
+    void refusesShareLinksWithoutTheExpectedProduct() {
+        share("<div class='poly-price__current'>" + money("10", "00") + "</div>", "");
+        assertThatThrownBy(() -> client.findByLink(LINK, "MERCADO_LIVRE:MLB12345")).hasMessageContaining("outro produto");
+        for (String target : new String[] {"https://evil.test/social/x", "http://www.mercadolivre.com.br/social/x",
+                "https://www.mercadolivre.com.br/gz/account-verification"}) {
+            setUp();
+            server.expect(requestTo(LINK)).andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY).location(URI.create(target)));
+            assertThatThrownBy(() -> client.findByLink(LINK, KEY)).isInstanceOf(StoreException.class);
+            server.verify();
+        }
+        assertThat(MercadoLivreClient.isShareLink("https://meli.la.evil.test/2abcDEF")).isFalse();
+    }
+
+    private MercadoLivreClient share(String price, String after) {
+        setUp();
+        server.expect(requestTo(LINK)).andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers
+                .headerDoesNotExist("Cookie")).andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY).location(URI.create(SOCIAL)));
+        server.expect(requestTo(SOCIAL)).andRespond(withSuccess("""
+                <meta property="og:image" content="https://http2.mlstatic.com/a.webp">
+                <section class="rl-card-featured"><div class="poly-card">
+                <a class="poly-component__title" href="https://www.mercadolivre.com.br/x/p/MLB123456?pdp_filters=item_id%3AMLB777777">Pausado Relógio</a>
+                <div class="poly-component__price"><s class="andes-money-amount andes-money-amount--previous">
+                <span class="andes-money-amount__fraction">1.204</span></s>""" + price + after + """
+                </div></div></section>
+                <div class="poly-card"><a class="poly-component__title" href="/p/MLB1">Outro</a>Esgotado</div>""", HTML));
+        return client;
+    }
+
+    private static String money(String whole, String cents) {
+        return "<span class='andes-money-amount'><span>R$</span><span class='andes-money-amount__fraction'>" + whole
+                + "</span><span>,</span><span class='andes-money-amount__cents'>" + cents + "</span></span>";
+    }
+
     private void page(String html) {
         setUp();
         server.expect(requestTo(URL)).andRespond(withSuccess(html, HTML));

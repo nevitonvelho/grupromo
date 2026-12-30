@@ -49,7 +49,8 @@ export function OffersPage() {
 type StatusView = 'all' | OfferStatus | 'unavailable';
 
 /** Lojas em que o servidor confere preço e disponibilidade. */
-const canCheck = (o: Offer) => (o.sourceKey ? /^(AMAZON|SHOPEE|MERCADO_LIVRE):/.test(o.sourceKey) : o.marketplace === 'AMAZON' || o.marketplace === 'SHOPEE');
+/** Pelo link curto do Mercado Livre a conferência não precisa de conta conectada nem do produto vinculado. */
+const canCheck = (o: Offer) => o.productUrl.startsWith('https://meli.la/') || (o.sourceKey ? /^(AMAZON|SHOPEE|MERCADO_LIVRE):/.test(o.sourceKey) : o.marketplace === 'AMAZON' || o.marketplace === 'SHOPEE');
 
 function OffersTab({ creating, onCreatingChange }: { creating: boolean; onCreatingChange: (v: boolean) => void }) {
   const { message, modal } = App.useApp();

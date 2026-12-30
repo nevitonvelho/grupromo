@@ -214,6 +214,29 @@ class StoreIntegrationIntegrationTest {
             .andExpect(jsonPath("$.code").value("invalid-credentials-format"));
     }
 
+    @Test
+    void checksMercadoLivreByTheAffiliateLinkWithoutAConnectedAccount() throws Exception {
+        String link = "https://meli.la/2abcDEF";
+        String id = json.readTree(send(account, post("/api/v1/offers"), Map.of("title", "Fone", "promoPrice", "1303.33",
+                "productUrl", link, "marketplace", "MERCADO_LIVRE")).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        // A página omite os centavos de valores altos: o preço salvo continua.
+        when(mercadoLivre.findByLink(link, null)).thenReturn(shared("1303.00", true));
+        send(account, post("/api/v1/offers/" + id + "/store-check"), null).andExpect(status().isOk())
+            .andExpect(jsonPath("$.promoPrice").value(1303.33));
+        when(mercadoLivre.findByLink(link, null)).thenReturn(shared("1250.00", true));
+        send(account, post("/api/v1/offers/" + id + "/store-check"), null)
+            .andExpect(jsonPath("$.promoPrice").value(1250));
+        when(mercadoLivre.findByLink(link, null)).thenReturn(shared("1250.00", false));
+        send(account, post("/api/v1/offers/" + id + "/store-check"), null)
+            .andExpect(jsonPath("$.status").value("INACTIVE"))
+            .andExpect(jsonPath("$.unavailableReason").value("O produto está esgotado ou pausado no Mercado Livre."));
+    }
+
+    private static StoreProduct shared(String price, boolean available) {
+        return new StoreProduct(null, "Fone", new BigDecimal(price), null, null, null, available, null, null, null, null, null);
+    }
+
     private static StoreProduct product() {
         return new StoreProduct(KEY, "Fone JBL", new BigDecimal("99.90"), new BigDecimal("149.90"), 33, null, true,
                 "https://m.media-amazon.com/images/I/a.jpg", "https://www.amazon.com.br/dp/B0ABCDEFGH",

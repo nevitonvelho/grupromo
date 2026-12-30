@@ -249,6 +249,16 @@ public class StoreIntegrationService {
         return use(require(tenantId, store), c -> client.find(c, key));
     }
 
+    /** Página pública do link de afiliado do Mercado Livre: não precisa de conta conectada. */
+    StoreProduct findByLink(UUID tenantId, String link, String key) {
+        limiter.check("meli-link", tenantId.toString(), 120, Duration.ofHours(1));
+        try {
+            return mercadoLivre.findByLink(link, key);
+        } catch (StoreException ex) {
+            throw translate(ex);
+        }
+    }
+
     /** O Mercado Livre não tem API: o teste é ler a página de um produto já cadastrado. */
     private void verify(UUID tenantId, Marketplace store, StoreCredentials credentials) {
         if (store != Marketplace.MERCADO_LIVRE) {

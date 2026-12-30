@@ -10,6 +10,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -40,6 +41,10 @@ public class MercadoLivreClient {
     private static final Pattern OUT = Pattern.compile(
             "esgotado|indispon[ií]vel|não disponível|sem estoque|(publicação|anúncio) (pausad|finalizad)[oa]",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern SHARE_LINK = Pattern.compile("^https://meli\\.la/[A-Za-z0-9_-]{4,40}/?$");
+    private static final Pattern PRODUCT_ID = Pattern.compile("MLB-?(\\d{5,15})(?!\\d)");
+    private static final Pattern OTHER_MEANS = Pattern.compile(
+            "\\bou R\\$\\s*(\\d[\\d.]*)(?:\\s*,\\s*(\\d{2}))?\\s*em outros meios", Pattern.CASE_INSENSITIVE);
     private static final String NOTICES = ".ui-pdp-message, .andes-message, .ui-pdp-stock-information, .ui-pdp-buybox, "
             + ".ui-pdp-container__row--paused";
 
@@ -103,10 +108,105 @@ public class MercadoLivreClient {
         throw unavailable("O Mercado Livre redirecionou vezes demais.");
     }
 
+    static boolean isShareLink(String link) {
+        return link != null && SHARE_LINK.matcher(link.strip()).matches();
+    }
+
+    /**
+     * Produto em destaque na página pública que o cliente vê ao abrir um link de afiliado (meli.la). Sem login.
+     *
+     * @param key produto esperado; {@code null} aceita o que o link mostrar
+     */
+    public StoreProduct findByLink(String link, String key) {
+        if (!isShareLink(link)) {
+            throw unavailable("Este não é um link curto do Mercado Livre.");
+        }
+        URI uri = URI.create(link.strip());
+        for (int hop = 0; hop < MAX_HOPS; hop++) {
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            if (hop > 0 && !isStore(uri)) {
+                throw unavailable("O link do Mercado Livre abriu um endereço inesperado.");
+            }
+            if (VERIFICATION.matcher(path).find() || LOGIN.matcher(path).find()) {
+                log.warn("Mercado Livre: link levou a {}", path);
+                throw unavailable("O Mercado Livre não mostrou o produto deste link ao servidor.");
+            }
+            Page page = get(uri, null);
+            if (page.status() >= 300 && page.status() < 400 && page.location() != null) {
+                try {
+                    uri = uri.resolve(page.location());
+                } catch (IllegalArgumentException ex) {
+                    throw unavailable("O link do Mercado Livre abriu um endereço inesperado.");
+                }
+                continue;
+            }
+            if (page.status() == 429) {
+                throw new StoreException(Reason.THROTTLED,
+                        "O Mercado Livre limitou as consultas. Aguarde um pouco e tente de novo.");
+            }
+            if (page.status() != 200) {
+                log.warn("Mercado Livre: link com HTTP {}", page.status());
+                throw unavailable("O Mercado Livre não respondeu como esperado. Tente de novo em instantes.");
+            }
+            return readCard(page.html(), key, uri);
+        }
+        throw unavailable("O Mercado Livre redirecionou vezes demais.");
+    }
+
+    private static StoreProduct readCard(String html, String key, URI uri) {
+        Document page = Jsoup.parse(html, uri.toString());
+        Element card = page.selectFirst(".rl-card-featured .poly-card");
+        Element heading = card == null ? null : card.selectFirst(".poly-component__title");
+        if (heading == null || heading.text().isBlank()) {
+            throw unavailable("O link do Mercado Livre não mostra um produto. Gere o link de afiliado de novo.");
+        }
+        String title = heading.text().strip();
+        String pageUrl = null;
+        String found = null;
+        boolean same = key == null;
+        for (Element a : card.select("a[href]")) {
+            String href = a.absUrl("href");
+            Matcher id = PRODUCT_ID.matcher(href.replaceAll("[?#].*$", ""));
+            if (!id.find()) {
+                continue;
+            }
+            if (pageUrl == null) {
+                pageUrl = href.replaceAll("[?#].*$", "");
+                found = "MERCADO_LIVRE:MLB" + id.group(1);
+            }
+            // O link do catálogo traz o anúncio escolhido em parâmetros (item_id): também identifica o produto.
+            same = same || Pattern.compile("MLB-?" + key.substring(key.indexOf("MLB") + 3) + "(?!\\d)").matcher(href).find();
+        }
+        String text = card.text().replace(heading.text(), " ");
+        boolean available = !OUT.matcher(text).find();
+        if (available && !same) {
+            throw unavailable("O link do Mercado Livre mostra outro produto. Confira a oferta.");
+        }
+        BigDecimal price = amount(card.selectFirst(".poly-price__current .andes-money-amount"));
+        // "R$ 485,64 no Pix ou R$ 511,20 em outros meios": divulgar o preço que vale para qualquer pagamento.
+        Matcher other = OTHER_MEANS.matcher(text);
+        if (price != null && other.find()) {
+            BigDecimal full = positive(other.group(1).replace(".", "") + "."
+                    + (other.group(2) == null ? "00" : other.group(2)));
+            price = full == null ? price : full;
+        }
+        BigDecimal original = amount(card.selectFirst(".andes-money-amount--previous"));
+        if (original != null && (price == null || original.compareTo(price) <= 0)) {
+            original = null;
+        }
+        Element image = page.selectFirst("meta[property=og:image]");
+        return new StoreProduct(key == null ? found : key, title, price, original, null, null, available,
+                image == null || image.attr("content").isBlank() ? null : image.attr("content"), pageUrl, null, null, null);
+    }
+
     private Page get(URI uri, String cookies) {
         try {
             return http.get().uri(uri)
-                    .header("Cookie", cookies)
+                    .headers(h -> {
+                        if (cookies != null) {
+                            h.set("Cookie", cookies);
+                        }
+                    })
                     .header("User-Agent", USER_AGENT)
                     .header("Accept", "text/html,application/xhtml+xml")
                     .header("Accept-Language", "pt-BR,pt;q=0.9")
